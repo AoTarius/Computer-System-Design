@@ -1,0 +1,478 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AirWrite · 六轴空中手写</title>
+<style>
+*{box-sizing:border-box}body{background:#0b111a;color:#ebf1fa;font:15px system-ui;margin:0 auto;padding:3vh 3vw;max-width:1800px}
+header,footer,h2,nav{display:flex;align-items:center;gap:14px}header,footer,h2{justify-content:space-between}header{flex-wrap:wrap}h1{font-size:24px;margin:0;font-weight:650}small,footer,span{font:13px ui-monospace,monospace;color:#94a7bf}button,select{color:inherit;background:#182537;border:1px solid #36445a;border-radius:8px;padding:9px 15px;font-size:14px;cursor:pointer}button:hover{background:#2c415a}
+main{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:2.5vh 0}section{background:#111b29;border:1px solid #253349;border-radius:16px;padding:0 18px;min-width:0}
+h2{font-size:17px;margin:18px 0}article{position:relative;border-top:1px solid #263449;padding:10px 0}b{font:600 20px ui-monospace,monospace}canvas{width:100%;height:calc(23vh - 50px);min-height:88px;display:block;margin-top:6px}i{font:13px ui-monospace,monospace;color:#92a3ba;float:right;padding-top:5px}#state{color:#ffca83}footer{flex-wrap:wrap}
+@media(max-width:740px){main{grid-template-columns:1fr}nav{gap:6px}}
+</style>
+<style>
+body{padding:2.8vh 2.4vw}main{grid-template-columns:1fr 1fr minmax(310px,.86fr);gap:14px}
+aside{grid-column:3;grid-row:1;background:#152233;padding:20px;border:1px solid #314359;border-radius:16px;display:flex;flex-direction:column;gap:15px}
+aside h2{margin:0}aside label{font-size:13px;color:#a9bbce}aside select{display:block;width:100%;margin-top:6px;background:#101a28;color:white;padding:8px}
+.row{display:flex;gap:9px}.row>*{flex:1;min-width:0}
+button:disabled,select:disabled{opacity:.5;cursor:default}
+#digits{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+#digits button{font:600 21px ui-monospace,monospace;padding:6px 2px;text-align:center;background:#101a28}
+#digits button.symbol{color:#ffcb87;background:#29252a;border-color:#644f3b}
+#digits button.active{border-color:#57ddc0;background:#163838;color:#70efd3}
+#digits span{display:block;font-size:11px;margin:3px 0;color:inherit}
+#digits progress{margin:5px auto 0;width:80%;height:4px}
+#digits button.complete{border-bottom:2px solid #57ddc0}
+progress{display:block;width:100%;height:5px;margin-top:10px;accent-color:#57ddc0;border:0;background:#304258;border-radius:6px;overflow:hidden}
+progress::-webkit-progress-bar{background:#304258}progress::-webkit-progress-value{background:#57ddc0}
+#cue{display:flex;flex:1;flex-direction:column;align-items:center;justify-content:center;border-radius:12px;background:#0c1623;padding:14px;min-height:145px}
+#number{font:600 clamp(56px,10vh,120px)/1.1 ui-monospace,monospace;margin:5px}
+#cue strong{font-size:18px;color:#64dfc6}#cue.recording{background:#103d39;outline:1px solid #57ddc0}
+#cue progress{margin-top:15px}#cue small{font-size:12px}#start{background:#57ddc0;color:#071c19;font-weight:650;border:0;padding:13px}
+#start.busy{background:#ffbb7b}#msg{font-size:13px;line-height:1.5;overflow-wrap:anywhere;color:#abbfd2;min-height:40px}
+aside button{padding:10px 5px;font-size:14px}canvas{height:max(92px,calc(24vh - 52px))}
+@media(max-width:1030px){main{grid-template-columns:1fr 1fr}aside{grid-column:1/-1;grid-row:1}#number{font-size:54px}}
+@media(max-width:740px){main{grid-template-columns:1fr}}
+#tabs{padding:4px;background:#0b1421;border-radius:11px;gap:4px}
+#tabs button{border:none;color:#a3b6ce;background:none}
+#panel.calc #calculator,#panel.infer:not(.calc) #recognition,#panel:not(.infer) #collection{background:#284056;color:#e8fbff;font-weight:650}
+#panel.infer .collectOnly,#panel:not(.infer) .inferOnly{display:none}
+#panel .collectOnly>div{margin-top:10px}
+#ranking div{display:grid;grid-template-columns:20px 1fr 62px;align-items:center;gap:10px;margin-top:10px;font:16px ui-monospace,monospace}
+#ranking div:first-child{color:#57ddc0}
+#ranking progress{margin:0;height:7px}
+#ranking span{text-align:right;color:inherit}
+#panel.infer #number{color:#64eacb}
+#panel.infer #cue{min-height:160px}
+#panel:not(.calc) .calcOnly,#panel.calc .freeOnly{display:none}
+#tabs button{font-size:13px;padding:9px 1px;white-space:nowrap}
+#panel.calc{gap:11px}
+#panel.calc #number{font-size:42px;margin:0}
+#panel.calc #cue{min-height:114px;padding:10px}
+#panel.calc label.calcOnly{display:flex}
+#screen{padding:14px 15px;border-radius:12px;background:#0b1522;border:1px solid #345066;text-align:right}
+#screen small{display:flex;justify-content:space-between;color:#9fb7cc;font-size:12px}
+#expr,#answer{font-family:ui-monospace,monospace;overflow-wrap:anywhere}
+#expr{color:#b2c7d6;margin:10px 0 5px;min-height:22px;font-size:17px}
+#answer{font-weight:600;line-height:1.2;color:#66ebce;font-size:42px}
+#answer.long{font-size:24px}
+#equals{color:#71ecd1;border-color:#399c8b}
+#panel.calc #ranking div{margin-top:6px}
+#panel.calc #ranking div.selectable{cursor:pointer;padding:3px;border-radius:5px}
+#panel.calc #ranking div.selectable:hover{background:#2a4255}
+#panel.calc #ranking div.selected{background:#23413f}
+#panel.calc #ranking div:not(.selected){color:#cfdae7}
+#panel.calc #hint{font-size:12px}
+#panel.calc #msg{min-height:36px}
+.boardOnly{display:none}
+#inputs{display:flex;gap:10px}
+#inputs button{flex:1}
+#panel:not(.calc) #continuous{display:none}
+#continuous,#preview{color:#72e8d3;border-color:#37685f}
+#continuous.running{background:#ffbc81;color:#241708}
+#panel.calc #start{font-size:15px}
+#panel.calc #inputs button{padding:12px 4px}
+body.portrait{min-height:100dvh;background:radial-gradient(ellipse at center,#1c3042,#09101b 75%);padding:0;overflow:hidden}
+.portrait main{margin:0;display:block}
+.portrait header,.portrait footer,.portrait main>section,.portrait #tabs,.portrait #panel.calc label.calcOnly{display:none}
+.portrait .boardOnly{display:flex}
+.portrait #panel.calc{position:fixed;left:50%;top:50%;width:720px;height:1280px;transform:translate(-50%,-50%) scale(var(--scale));padding:32px;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:64px 198px 200px 154px 164px 86px 104px 92px;gap:22px;background:#0c1521;border:0;border-radius:0;outline:1px solid #35485b;box-shadow:0 0 65px #0006}
+#boardTop{grid-row:1;align-items:center;justify-content:space-between;gap:18px}
+#boardTop strong{font-size:39px;letter-spacing:-1.5px}
+#boardTop span{font:23px system-ui;flex:1}
+#boardTop button{font-size:23px;border-radius:16px;padding:14px 22px}
+.portrait #screen{grid-row:2;display:flex;flex-direction:column;justify-content:center;padding:20px 28px;border-radius:24px;background:#142335}
+.portrait #screen small,.portrait #screen span{font:22px system-ui}
+.portrait #expr,.portrait #answer{white-space:nowrap;overflow-x:auto;flex-shrink:0;scrollbar-width:none;direction:ltr}
+.portrait #expr{font-size:30px;min-height:38px;margin:10px 0 0}
+.portrait #answer{font-size:80px;line-height:1.12}
+.portrait #answer.long{font-size:44px}
+.portrait #panel.calc #cue{grid-row:3;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr 12px;gap:4px 10px;text-align:left;padding:20px 30px;background:#142335;border-radius:24px}
+.portrait #panel.calc #cue.recording{background:#123d39;outline:2px solid #57ddc0}
+.portrait #phase{font-size:36px}
+.portrait #panel.calc #number{grid-column:2;grid-row:1/3;text-align:center;font-size:82px}
+.portrait #panel.calc #hint{font:24px system-ui}
+.portrait #meter{grid-column:1/3;height:10px;margin:0}
+.portrait #choices{grid-row:4}
+.portrait #choices h2{font-size:26px;margin:0 0 12px}
+.portrait #timing{font:22px ui-monospace,monospace}
+.portrait #ranking{display:flex;gap:14px}
+.portrait #panel.calc #ranking div{margin:0;flex:1;display:flex;justify-content:center;align-items:center;gap:16px;border:2px solid #304358;border-radius:20px;background:#142335;height:102px;font-size:42px}
+.portrait #panel.calc #ranking div.selected{background:#113831;border-color:#57ddc0}
+.portrait #ranking progress{display:none}
+.portrait #panel.calc #ranking span{font-size:23px}
+#traces{grid-row:5;flex-direction:column;justify-content:space-evenly;border-top:1px solid #304358;border-bottom:1px solid #304358}
+#traces div{display:flex;align-items:center;gap:18px;font:23px ui-monospace,monospace;color:#b9cde0}
+#traces canvas{height:70px;min-height:0;flex:1;min-width:0}
+.portrait #msg{grid-row:6;font-size:25px;line-height:1.45;align-self:center;color:#bbccdf}
+.portrait #inputs{grid-row:7;gap:16px}
+.portrait #panel.calc #inputs button,.portrait #actions button{font-size:32px;border-radius:22px;font-weight:600}
+.portrait #actions{grid-row:8;gap:16px}
+.portrait #actions button{font-size:29px}
+</style>
+<header><div><h1>AirWrite <small> / 六轴空中手写</small></h1></div>
+<nav><button id="preview">竖屏预览 · 720 × 1280</button><span id="state">● 正在连接</span><select id="duration" aria-label="显示时长"><option value="5">5 秒</option><option selected value="10">10 秒</option><option value="20">20 秒</option></select><button id="pause">暂停画面</button></nav></header>
+<main><aside class="infer" id="panel">
+<div class="boardOnly" id="boardTop"><strong>AirCalc</strong><span id="boardStatus">连接中</span><button id="leave">退出预览</button></div>
+<div class="row" id="tabs"><button id="calculator">空中计算器</button><button id="recognition">实时识别</button><button id="collection">数据采集</button></div>
+<label class="calcOnly" style="align-items:center;gap:8px">模型
+<select id="variant" style="flex:1;margin:0">
+<option value="accelaug">V2 · 加速度增强</option>
+<option value="weightedaug">V2 · 六轴增强</option>
+<option value="baseline">V1 · 原版六轴</option>
+</select></label>
+<div class="calcOnly" id="screen" aria-live="polite">
+<small>AirCalc · Mac CPU <span>~ 表示等于</span></small>
+<div id="expr"></div><div id="answer">0</div></div>
+<div id="actions" class="row calcOnly"><button id="back">⌫ 退格</button><button id="clear">清空</button><button id="equals">= 计算</button></div>
+<div class="inferOnly freeOnly"><h2>自由书写 <span>Mac CPU · ONNX</span></h2></div>
+<div class="collectOnly">
+<h2>手写采集 <span id="total">—</span></h2>
+<div class="row">
+<label>采集人<select id="person"><option>caq</option><option>lrb</option><option>shz</option></select></label>
+<label>批次<select id="batch"><option value="a">A 训练</option><option value="b">B 验证</option></select></label>
+<label>时长 (秒)<select id="length"><option>2</option><option selected>2.5</option><option>3</option><option>4</option></select></label>
+</div>
+<div class="row" id="digits"></div>
+</div>
+<div id="cue" aria-live="polite"><strong id="phase">准备就绪</strong><div id="number">0</div><small id="hint">空格键开始 · 2 秒倒计时</small><progress id="meter" max="1" value="0"></progress></div>
+<div id="inputs"><button id="start" disabled>开始采集</button><button id="continuous" disabled>连续输入</button></div>
+<div class="boardOnly" id="traces"><div>ACC<canvas id="mini0"></canvas></div><div>GYR<canvas id="mini1"></canvas></div></div>
+<div class="inferOnly" id="choices">
+<h2>候选结果 <span id="timing">模型得分</span></h2>
+<div id="ranking"></div></div>
+<div class="row collectOnly"><button id="auto" disabled>连续采集</button><button id="undo" disabled>撤销上次</button></div>
+<div id="msg">正在读取本地数据…</div>
+</aside>
+</main><footer><span>RK3568 · SH3001 · USB</span><span>驱动原始值 · 各轴自动缩放 · 最右为最新数据</span></footer>
+<script src="/calculator.js"></script>
+<script>
+const $=id=>document.getElementById(id), colors=['#57ddc0','#7db2ff','#ffb86e']
+const names=['accel','gyro']
+names.forEach((s,j)=>{
+ document.querySelector('main').insertAdjacentHTML('beforeend','<section><h2>'+['加速度','角速度'][j]+'<span id="'+s+'">— Hz</span></h2>'+colors.map((c,i)=>'<article><i></i><b style="color:'+c+'">'+('XYZ'[i])+'　—</b><canvas></canvas></article>').join('')+'</section>')
+})
+let frozen=false,view=[],age=99
+function render(){
+ if(portrait){miniTraces();return}
+ const secs=+$('duration').value, end=view.at(-1)?.[0]||0
+ names.forEach((name,j)=>{
+ const a=view.filter(r=>r[1]===name&&r[0]>=end-secs)
+ const recent=a.filter(r=>r[0]>=end-2)
+ $(''+name).textContent=recent.length>1?((recent.length-1)/(recent.at(-1)[0]-recent[0][0])).toFixed(1)+' Hz':'— Hz'
+ document.querySelectorAll('section')[j].querySelectorAll('article').forEach((el,i)=>{
+ const y=a.map(r=>r[2+i]),cv=el.querySelector('canvas'),w=cv.clientWidth,h=cv.clientHeight,d=devicePixelRatio
+ if(cv.width!==Math.round(w*d)||cv.height!==Math.round(h*d)){cv.width=Math.round(w*d);cv.height=Math.round(h*d)}
+ const ctx=cv.getContext('2d');ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,w,h)
+ ctx.strokeStyle='#253449';ctx.lineWidth=1;ctx.beginPath()
+ for(let k=0;k<=10;k++){ctx.moveTo(w*k/10,0);ctx.lineTo(w*k/10,h)}
+ for(let k=0;k<=4;k++){ctx.moveTo(0,h*k/4);ctx.lineTo(w,h*k/4)}ctx.stroke()
+ el.querySelector('b').textContent='XYZ'[i]+'　'+(y.at(-1)??'—')
+ el.querySelector('i').textContent=''
+ if(!y.length)return
+ const lo=Math.min(...y),hi=Math.max(...y),range=Math.max((hi-lo)*1.18,j?100:1200)
+ el.querySelector('i').textContent=lo+' ～ '+hi
+ ctx.beginPath();ctx.strokeStyle=colors[i];ctx.lineWidth=1.8;ctx.lineJoin='round'
+ a.forEach((r,k)=>{let x=w*(1+(r[0]-end)/secs),v=h*(.5-(y[k]-(lo+hi)/2)/range)
+ if(!k||r[0]-a[k-1][0]>.15)ctx.moveTo(x,v);else ctx.lineTo(x,v)})
+ ctx.stroke()
+ })
+ })
+}
+$('pause').onclick=()=>{frozen=!frozen;$('pause').textContent=frozen?'恢复实时':'暂停画面';render()}
+$('duration').onchange=render;window.onresize=render
+const signs={plus:'+',minus:'−',multiply:'×',divide:'/',confirm:'~'}
+const prompts={plus:'加法',minus:'减法',multiply:'乘法',divide:'除法',confirm:'确认计算 · 从左向右画波浪'}
+const glyph=d=>signs[d]??d
+const digits=[...Array.from('0123456789'),...Object.keys(signs)], session=()=>$('person').value+'_'+$('batch').value
+const goal=()=>10
+let digit=location.hash==='#symbols'?'plus':'0',info=null,online=false,mode='idle',loop=false,deadline=0,anchor=0,latest=0,received=0
+for(const d of digits){
+ const b=document.createElement('button')
+ if(signs[d]){b.classList.add('symbol');b.title=prompts[d];b.setAttribute('aria-label',prompts[d])}
+ b.innerHTML=glyph(d)+'<span></span><progress value="0"></progress>'
+ b.onclick=()=>{digit=d;display();b.blur()}
+ $('digits').append(b)
+}
+let infer=true,calc=false
+let portrait=false,roundId=0
+function resizePanel(){
+ document.documentElement.style.setProperty('--scale',Math.min(innerWidth/720,innerHeight/1280))
+ if(portrait)for(const id of ['expr','answer'])$(id).scrollLeft=$(id).scrollWidth
+}
+function preview(active){
+ if(active&&frozen){frozen=false;$('pause').textContent='暂停画面'}
+ if(active&&!calc)switchMode(true,true)
+ portrait=active
+ document.body.classList.toggle('portrait',portrait)
+ history.replaceState(null,'',active?'#portrait':'#calculator')
+ resizePanel()
+ buttons()
+ render()
+}
+$('preview').onclick=()=>preview(true)
+$('leave').onclick=()=>preview(false)
+function miniTraces(){
+ const end=view.at(-1)?.[0]||0
+ for(const [j,name] of names.entries()){
+  const rows=view.filter(r=>r[1]===name&&r[0]>=end-4)
+  const cv=$('mini'+j),w=cv.clientWidth,h=cv.clientHeight
+  if(!w||!h)continue
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+  const ctx=cv.getContext('2d')
+  ctx.clearRect(0,0,w,h)
+  ctx.strokeStyle='#2e4156';ctx.lineWidth=1
+  ctx.beginPath();ctx.moveTo(0,h/2);ctx.lineTo(w,h/2);ctx.stroke()
+  if(!rows.length)continue
+  for(let i=0;i<3;i++){
+   const v=rows.map(r=>r[2+i]),mid=v.reduce((a,b)=>a+b)/v.length
+   const scale=(h*.44)/Math.max(j?150:2200,...v.map(n=>Math.abs(n-mid)))
+   ctx.strokeStyle=colors[i];ctx.lineWidth=2.8;ctx.beginPath()
+   rows.forEach((r,k)=>{
+    const x=w*(1+(r[0]-end)/4),y=h/2-(v[k]-mid)*scale
+    if(!k||r[0]-rows[k-1][0]>.15)ctx.moveTo(x,y);else ctx.lineTo(x,y)
+   })
+   ctx.stroke()
+  }
+ }
+}
+function stopSequence(message='已停止连续输入，算式已保留。'){
+ roundId++
+ mode='idle';loop=false
+ $('cue').className='';$('meter').value=0
+ $('phase').textContent='已停止';$('hint').textContent='按空格输入一笔'
+ $('msg').textContent=message
+ buttons()
+}
+$('continuous').onclick=()=>loop?stopSequence():prepare(true)
+window.addEventListener('resize',resizePanel)
+
+const engine=new AirCalc()
+const calcIntro='每笔书写 2.5 秒。连续输入时画 ~ 计算并结束，点候选可改选。'
+let snapshot=null
+function paint(){
+ const result=engine.result
+ $('expr').textContent=result?engine.text+' =':engine.text?'当前算式':'等待输入'
+ $('answer').textContent=result?(result.approx?'≈ ':'')+result.value:engine.text||'0'
+ $('answer').classList.toggle('long',$('answer').textContent.length>9)
+ resizePanel()
+}
+function choose(pair,el){
+ if(!calc||!snapshot)return
+ if(loop&&mode==='ready')stopSequence()
+ if(mode!=='idle')return
+ Object.assign(engine,snapshot)
+ const symbol=glyph(pair[0])
+ let accepted=true
+ let message='按空格输入下一笔，点候选可改选。'
+ try{
+  engine.input(symbol)
+  if(engine.result)message='计算完成。输入数字开始新算式，退格可返回原算式。'
+ }catch(e){accepted=false;message=e.message}
+ for(const item of $('ranking').children)item.classList.toggle('selected',item===el)
+ $('number').textContent=symbol==='~'?'~ → =':symbol
+ $('phase').textContent='识别手势'
+ $('hint').textContent='模型得分 '+(100*pair[1]).toFixed(1)+'%'
+ $('msg').textContent=message
+ paint()
+ return accepted
+}
+function edit(action){
+ if(!calc||mode!=='idle')return
+ snapshot=null;ranking();reset(calcIntro)
+ try{
+  if(action==='equals')engine.input('~')
+  else if(action==='clear')engine.clear()
+  else engine.back()
+ }catch(e){$('msg').textContent=e.message}
+ paint()
+}
+for(const id of ['back','clear','equals'])$(id).onclick=()=>edit(id)
+const controls=[...document.querySelectorAll('aside select,#digits button,#tabs button,.calcOnly button')]
+function ranking(result){
+ $('timing').textContent=result?.ms!=null?'推理 '+result.ms.toFixed(2)+' ms':'模型得分'
+ $('ranking').replaceChildren()
+ for(let i=0;i<3;i++){
+  const pair=result?.top[i],el=document.createElement('div')
+  el.innerHTML='<strong></strong><progress max="1" value="0"></progress><span></span>'
+  el.firstChild.textContent=pair?glyph(pair[0]):'–'
+  if(calc&&pair){
+   el.className='selectable'
+   el.title='改选 '+glyph(pair[0])
+   el.onclick=()=>choose(pair,el)
+  }
+  el.children[1].value=pair?.[1]??0
+  el.lastChild.textContent=pair?(100*pair[1]).toFixed(1)+'%':'—'
+  $('ranking').append(el)
+ }
+}
+const intro='倒计时结束后，在 2.5 秒内写一个数字（0–9）。识别结果仅显示在本页，不保存样本。'
+function switchMode(next,calculator=false){
+ if(mode!=='idle')return
+ calc=calculator
+ snapshot=null
+ $('panel').classList.toggle('calc',calc)
+ if(calc)paint()
+ infer=next
+ $('panel').classList.toggle('infer',infer)
+ if(infer){ranking();reset(calc?calcIntro:intro)}else status()
+}
+$('variant').onchange=()=>{
+ snapshot=null;ranking();reset('已切换到 '+$('variant').selectedOptions[0].text+'，当前算式已保留。')
+}
+$('calculator').onclick=()=>switchMode(true,true)
+$('recognition').onclick=()=>switchMode(true)
+$('collection').onclick=()=>switchMode(false)
+const seconds=()=>infer?2.5:+$('length').value
+function buttons(){
+ const busy=mode!=='idle',can=online&&(infer||info)&&!frozen
+ controls.forEach(el=>el.disabled=busy)
+ const running=calc&&loop
+ $('continuous').disabled=!running&&(busy||!can)
+ $('continuous').classList.toggle('running',running)
+ $('continuous').textContent=running?'停止连续输入':'连续输入'
+ $('preview').disabled=busy
+ $('start').disabled=running||(busy?!['ready','write'].includes(mode):!can)
+ $('pause').disabled=busy
+ $('auto').disabled=infer||busy||!can||info.counts[digit]>=goal()
+ $('undo').disabled=busy||!info?.last
+ $('undo').textContent=info?.last?'撤销上次 · '+glyph(info.digit):'撤销上次'
+ $('start').classList.toggle('busy',busy)
+ $('start').textContent=running?'输入一笔':mode==='saving'?(infer?'识别中…':'处理中…'):busy?(loop?'停止连续采集':'取消本次'):calc?'输入一笔':infer?'开始识别　 Space':'开始采集　 Space'
+}
+function display(){
+ $('number').textContent=infer?'？':glyph(digit)
+ if(!infer&&mode==='idle')$('hint').textContent=(prompts[digit]||'数字 '+digit)+' · 空格键开始'
+ $('total').textContent=info?Object.values(info.counts).reduce((a,b)=>a+b,0)+' / '+goal()*digits.length+' 条':'—'
+ Array.from($('digits').children).forEach((el,i)=>{
+  const n=info?.counts[digits[i]]||0
+  el.classList.toggle('active',digits[i]===digit)
+  el.classList.toggle('complete',n>=goal())
+  el.querySelector('span').textContent=n+'/'+goal()
+  el.lastChild.max=goal();el.lastChild.value=n
+ })
+ buttons()
+}
+async function api(action,params={}){
+ const res=await fetch('/dataset',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,session:session(),...params}),signal:AbortSignal.timeout(4000)})
+ const result=await res.json()
+ if(result.error)throw Error(result.error)
+ if(action==="predict")return result
+ info=result
+}
+function reset(msg){
+ mode='idle';loop=false
+ $('cue').className='';$('phase').textContent='准备就绪'
+ $('hint').textContent='空格键开始 · 2 秒倒计时'
+ $('meter').value=0
+ if(msg)$('msg').textContent=msg
+ display()
+}
+async function status(){
+ mode='loading';info=null;display()
+ try{await api('status');reset('保存至 data/real/'+session()+'/ · 连续模式每次留 2 秒复位，达到当前类别目标后停止。')}
+ catch(e){reset('读取失败，请刷新页面。'+e.message)}
+}
+$('person').onchange=$('batch').onchange=status
+function prepare(auto){
+ if(!online||frozen||(!infer&&!info))return
+ roundId++
+ if(infer){snapshot=null;ranking();$('msg').textContent=calc&&auto?'连续输入中 · 每笔间隔 2 秒，画 ~ 计算，按 Esc 停止。':calc?calcIntro:intro}
+ mode='ready';loop=auto;deadline=performance.now()+2000
+ $('phase').textContent='准备';$('cue').className=''
+ display()
+}
+$('start').onclick=()=>mode==='idle'?prepare(false):reset(infer?'已取消识别。':'已取消当前动作，之前的样本已保留。')
+$('auto').onclick=()=>prepare(true)
+$('undo').onclick=async()=>{
+ const d=info.digit
+ mode='saving';buttons()
+ try{await api('undo',{last:info.last});reset('已将上一条数字 '+d+' 移至 data/undone/'+session()+'/')}
+ catch(e){reset(e.message)}
+}
+document.addEventListener('keydown',e=>{
+ if(calc&&loop&&(e.key==='Escape'||e.code==='Space')){e.preventDefault();if(!e.repeat)stopSequence();return}
+ if(portrait&&e.key==='Escape'&&mode==='idle'){preview(false);return}
+ if(calc&&e.key==='Backspace'){e.preventDefault();edit('back');return}
+ if(calc&&e.key==='Enter'&&e.target.tagName!=='BUTTON'){e.preventDefault();edit('equals');return}
+ if(e.code==='Space'&&e.target.tagName!=='SELECT'){
+  e.preventDefault();if(!e.repeat)$('start').click()
+ }
+ if(e.key==='Escape'&&['ready','write'].includes(mode))$('start').click()
+})
+document.querySelectorAll('select').forEach(el=>el.addEventListener('change',()=>el.blur()))
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden&&calc&&loop)return stopSequence('页面已隐藏，已停止连续输入。')
+ if(document.hidden&&['ready','write'].includes(mode))reset('页面已隐藏，当前采集已取消。')
+})
+async function recognize(){
+ const id=roundId,continuous=loop&&calc
+ mode='saving';buttons();$('phase').textContent='识别中'
+ try{
+  const result=await api('predict',{start:anchor,seconds:seconds(),calculator:calc,variant:$('variant').value})
+  if(id!==roundId)return
+  if(!result.top.length)return reset('未检测到明显动作，请拿起开发板重试。')
+  if(calc){
+   reset(calcIntro)
+   snapshot={text:engine.text,result:engine.result}
+   ranking(result)
+   const ok=choose(result.top[0],$('ranking').firstChild)
+   if(continuous&&ok&&!engine.result&&!document.hidden&&online){
+    mode='ready';loop=true;deadline=performance.now()+2000
+    $('phase').textContent='下一笔准备'
+    $('msg').textContent='已输入 '+glyph(result.top[0][0])+' · 点候选改选并暂停，画 ~ 计算。'
+    buttons()
+   }
+   return
+  }
+  reset('模型得分表示十个数字间的相对偏好。按空格键再写一次。')
+  ranking(result)
+  $('number').textContent=result.top[0][0]
+  $('phase').textContent='识别结果'
+  $('hint').textContent='模型得分 '+(100*result.top[0][1]).toFixed(1)+'%'
+ }catch(e){if(id===roundId)reset('识别失败，请重试。'+e.message)}
+}
+async function save(){
+ mode='saving';buttons();$('phase').textContent='正在保存'
+ try{
+  await api('save',{digit,start:anchor,seconds:+$('length').value})
+  $('msg').textContent='已保存 '+session()+'/'+digit+'/'+info.last
+  if(loop&&!document.hidden&&online&&info.counts[digit]<goal())prepare(true)
+  else reset()
+ }catch(e){reset(e.message)}
+}
+setInterval(()=>{
+ if(!['ready','write'].includes(mode))return
+ const now=performance.now()
+ if(!online||now-received>450)return reset('连接中断，当前动作已取消。')
+ const sec=seconds()
+ if(mode==='ready'&&now>=deadline){
+  if(calc&&loop){snapshot=null;ranking();$('number').textContent='？';$('msg').textContent='连续输入中 · 画 ~ 计算，按 Esc 停止。'}
+  mode='write';anchor=latest+(now-received)/1000;deadline=now+sec*1000
+  $('cue').className='recording';$('phase').textContent='开始书写'
+ }
+ const left=Math.max(0,(deadline-now)/1000)
+ $('meter').value=1-left/(mode==='ready'?2:sec)
+ $('hint').textContent=(mode==='ready'?'还有 ':'剩余 ')+left.toFixed(1)+' 秒'
+ if(mode==='write'&&!left){
+  $('phase').textContent='书写结束'
+  if(latest>=anchor+sec){if(infer)recognize();else save()}
+  else if(now>deadline+600)reset('数据延迟过高，请重试。')
+ }
+},35)
+switchMode(location.hash!=='#symbols',['#calculator','#portrait'].includes(location.hash))
+if(location.hash==='#portrait')preview(true)
+
+async function poll(){
+ try{
+ const data=await (await fetch('/samples')).json()
+ if(!frozen){view=data.rows;render()}
+ const ok=data.age<.35&&names.every(n=>data.rows.slice(-30).some(r=>r[1]===n))
+ online=ok;received=performance.now();latest=data.rows.at(-1)?.[0]||0;buttons()
+ $('state').textContent=!ok?'● 等待传感器':frozen?'Ⅱ 画面已暂停':'● 实时连接'
+ $('state').style.color=ok&&!frozen?colors[0]:'#ffca83'
+ }catch(e){online=false;buttons();$('state').textContent='● 服务已断开';$('state').style.color='#ff987e'}
+ $('boardStatus').textContent=online&&!frozen?'● 已连接 · '+$('variant').selectedOptions[0].text.split(' · ').pop():$('state').textContent
+ $('boardStatus').style.color=$('state').style.color
+ setTimeout(poll,70)
+}
+poll()
+</script></html>

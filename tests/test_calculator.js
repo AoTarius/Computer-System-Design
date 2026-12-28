@@ -1,0 +1,15 @@
+const assert=require('node:assert/strict')
+const {compute,AirCalc}=require('../web/calculator.js')
+const c=new AirCalc()
+for (const [text,value] of [['12+3×4','24'],['12×35','420'],['4−6','−2'],['9/2','4.5'],['8/2×4','16'],['1/3×3','1'],['1/3','0.3333333333']]){
+  for(const key of text+'~')c.input(key)
+  assert.equal(c.result.value,value)
+}
+c.clear()
+assert.throws(()=>c.input('×'))
+c.input('7');c.input('/');assert.throws(()=>c.input('~'))
+c.input('0');assert.throws(()=>c.input('~'))
+c.back();c.input('2');c.input('~');assert.equal(c.result.value,'3.5')
+c.back();assert.equal(c.text,'7/2');assert.equal(c.result,null)
+assert.throws(()=>compute('1 + 2'))
+console.log('calculator OK')

@@ -1,0 +1,71 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AirWrite · 六轴样本分析</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:28px 3vw;max-width:1360px;color:#182e40;background:#f3f6f8;font:15px/1.6 system-ui}small,p{color:#526a7a}h1,h2,p{margin:6px 0 12px}h2{font-size:18px}main{display:grid;grid-template-columns:1fr 1.25fr;gap:16px}section{background:white;border:1px solid #dbe3ea;border-radius:15px;padding:18px;min-width:0}button,select{font:inherit;color:inherit;border:1px solid #dbe3ea;border-radius:6px;background:white;padding:4px 9px;cursor:pointer}button:hover{border-color:#167b77}nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}#grid{display:grid;grid-template-columns:repeat(11,1fr);gap:2px;align-items:center;text-align:center;font:13px monospace}#grid button{padding:0;border:none;aspect-ratio:1;border-radius:4px;font:inherit}#grid button:hover,#grid button.chosen{outline:2px solid #ff8733;outline-offset:-2px}svg{display:block;width:100%}#detail{overflow-wrap:anywhere;font:13px/1.7 monospace}#list{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin-top:8px}#list button{font:13px/1.6 monospace;padding:4px}button.chosen{background:#e3f7f1;border-color:#098376}b{color:#087c75}em{font-style:normal;color:#c65a15}footer{margin:18px 0}@media(max-width:960px){main{grid-template-columns:1fr}}@media(max-width:500px){#grid{font-size:10px}}
+</style>
+<small>AIRWRITE　/　caq_a　·　30 Hz　·　2.5 s</small>
+<h1>空中手写 · 六轴波形对比</h1>
+<p id="summary"></p>
+<main><section><h2>类别之间的区分度</h2>
+<nav><select id="metric"><option value="mat">对齐后相似度</option><option value="raw">未对齐相似度</option><option value="conf">最近邻混淆矩阵</option></select></nav>
+<div id="grid"></div><p id="legend"></p>
+<h2>优先复查</h2><nav><button onclick="pick(0,6)">0 与 6</button><button onclick="pick(4,4,0)">4 的第 1 条</button><button onclick="pick(3,3,5)">3 的第 6 条</button><button onclick="pick(7,7,6)">7 的第 7 条</button></nav>
+<p>点击矩阵格子切换类别。对角线显示同一个类别的重复书写，其他格子比较两个类别。点击右侧样本编号可单独加粗某一条线。</p>
+</section>
+<section><h2 id="title"></h2><nav><label><input type="checkbox" id="align" checked> 按主类别代表样本对齐</label> <button onclick="pick(a,a)">只看主类别</button></nav>
+<div id="plot"></div>
+<small>横轴为归一化书写时间，每格约 0.5 秒。纵轴为去均值、按传感器归一化后的相对幅度。加粗线为选中样本或各组代表样本。</small>
+<div id="list"></div><p id="detail"></p></section></main>
+<footer>计算方法　每条记录取两路时间交集，重采样至 100 点。各轴减去本条均值，加速度、角速度分别按三轴整体能量归一化并等权合并。六轴共同前后平移最多 15 点（约 0.37 秒），取零填充后的最大余弦相似度。相似度取每对样本的均值，不含自身。每组代表样本为同类平均相似度最高的记录。绘图统一以主类别的代表样本为参照，矩阵采用逐对对齐。混淆矩阵用同一批次留一最近邻，行是真实标签，列是预测标签。</footer>
+<script>
+const D=/*DATA*/, $=id=>document.getElementById(id),nums=D.groups.map((_,i)=>i)
+let a=D.names.length===15?14:0,b=D.names.length===15?14:6,sel=-1
+const mean=v=>v.reduce((x,y)=>x+y,0)/v.length,fmt=n=>n.toFixed(2)
+$('summary').textContent=D.x.length+' 条样本　·　同类均值 '+fmt(mean(nums.map(i=>D.mat[i][i])))+'　·　异类均值 '+fmt(mean(nums.flatMap(i=>nums.filter(j=>j!==i).map(j=>D.mat[i][j]))))+'　·　同批留一最近邻命中 '+nums.reduce((s,i)=>s+D.conf[i][i],0)+' / '+D.x.length
+if(nums.length===15){
+ $('grid').style.gridTemplateColumns='repeat(16,minmax(23px,1fr))'
+ $('grid').style.overflowX='auto'
+ $('grid').style.fontSize='11px'
+ const nav=$('legend').parentNode.querySelectorAll('nav')[1]
+ nav.innerHTML=''
+ for(const i of nums.slice(10)){
+  const button=document.createElement('button')
+  button.textContent=D.names[i]
+  button.onclick=()=>pick(i,i)
+  nav.append(button)
+ }
+}
+function pick(i,j,k=-1){a=i;b=j;sel=k;draw()}
+function draw(){
+ const metric=$('metric').value,conf=metric==='conf',m=D[metric]
+ let grid='<span></span>'+nums.map(i=>'<span>'+D.names[i]+'</span>').join('')
+ for(const i of nums){
+ grid+='<span>'+D.names[i]+'</span>'
+ for(const j of nums){
+ const v=m[i][j],z=Math.max(0,Math.min(1,conf?v/D.groups[i].length:v/.85))
+ grid+='<button class="'+(i===a&&j===b?'chosen':'')+'" onclick="pick('+i+','+j+')" style="background:rgba(0,107,105,'+(.04+.96*z)+');color:'+(z>.58?'white':'#183745')+'">'+(conf?v:fmt(v).replace(/^0/,''))+'</button>'
+ }}
+ $('grid').innerHTML=grid
+ $('legend').textContent=conf?'真实 '+D.names[a]+' → 预测 '+D.names[b]+'　共 '+m[a][b]+' 条。颜色越深，样本越多。':'类别 '+D.names[a]+' × '+D.names[b]+'　平均相似度 '+fmt(m[a][b])+'。颜色越深，波形越相似。'
+ $('title').innerHTML='<b>类别 '+D.names[a]+'</b>'+(a!==b?' 与 <em>类别 '+D.names[b]+'</em>':' 的重复书写')
+ const ids=D.groups[a].concat(a===b?[]:D.groups[b])
+ let s='<svg viewBox="0 0 620 404">'
+ for(let c=0;c<6;c++){
+ const y=34+c*67,scale=30/Math.max(...ids.flatMap(i=>D.x[i][c].map(Math.abs)))
+ s+='<text x="0" y="'+(y+5)+'" fill="#496477" font-size="14">'+['Ax','Ay','Az','Gx','Gy','Gz'][c]+'</text><path stroke="#d6dfe3" d="M32 '+y+'h580"/>'
+ for(let k=0;k<=5;k++)s+='<path stroke="#e5ebee" d="M'+(32+k*116)+' '+(y-30)+'v60"/>'
+ const strong=i=>D.digits[i]===a&&sel>=0?i===D.groups[a][sel]:i===D.refs[D.digits[i]]
+ for(const i of [...ids].sort((l,r)=>strong(l)-strong(r))){
+ const offset=$('align').checked?D.lag[i][a]:0
+ const pts=D.x[i][c].map((v,t)=>[t-offset,v]).filter(([t])=>t>=0&&t<100).map(([t,v])=>(32+t*580/99).toFixed(1)+','+(y-v*scale).toFixed(1)).join(' ')
+ s+='<polyline fill="none" stroke="'+(D.digits[i]===a?'#008476':'#e26b16')+'" stroke-width="'+(strong(i)?2.3:1.1)+'" opacity="'+(strong(i)?1:.23)+'" points="'+pts+'"/>'
+ }}
+ $('plot').innerHTML=s+'</svg>'
+ $('list').innerHTML=D.groups[a].map((i,k)=>'<button class="'+(sel===k?'chosen':'')+'" onclick="pick(a,b,'+(sel===k?-1:k)+')">#'+(k+1)+'<br>'+fmt(D.within[i])+'</button>').join('')
+ const i=sel<0?D.refs[a]:D.groups[a][sel]
+ $('detail').textContent='编号下方为该条与其余同类的平均相似度。'+(sel<0?'代表样本':'选中样本')+' #'+(D.groups[a].indexOf(i)+1)+' · 最近邻预测 '+D.names[D.pred[i]]+' · '+D.files[i]
+}
+$('align').onchange=draw
+$('metric').onchange=()=>{$('align').checked=$('metric').value!=='raw';draw()}
+draw()
+</script></html>
