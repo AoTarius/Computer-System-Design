@@ -54,8 +54,9 @@ class Dataset:
                         last=history[-1].name if history else "",
                         digit=history[-1].parent.name if history else "")
 
-def window(rows, start, seconds):
-    if seconds not in (2, 2.5, 3, 4) or not math.isfinite(start):
+def window(rows, start, seconds, *, segmented=False):
+    valid = .5 <= seconds <= 6.6 if segmented else seconds in (2, 2.5, 3, 4)
+    if not valid or not math.isfinite(start):
         raise ValueError("时长或时间戳无效")
     frames = sorted(r for r in rows if start <= r[0] < start + seconds)
     for name in ("accel", "gyro"):

@@ -20,8 +20,8 @@ class Recognizer:
         self.runtime = ort.InferenceSession(str(folder / "airwrite.onnx"),
                                             providers=["CPUExecutionProvider"])
 
-    def predict(self, rows, start, seconds):
-        frames = window(rows, start, seconds)
+    def predict(self, rows, start, seconds, *, digits_only=False, segmented=False):
+        frames = window(rows, start, seconds, segmented=segmented)
         x = preprocess((round(t-start, 6), *v) for t, *v in frames)
         # Conservative idle guard in raw driver units, not an unknown-class detector.
         spread = x.std(axis=-1)
@@ -31,7 +31,12 @@ class Recognizer:
         begin = perf_counter()
         logits = self.runtime.run(None, {"imu": z})[0][0]
         ms = (perf_counter()-begin)*1000
+        labels = self.labels
+        if digits_only:
+            # Restrict before softmax so the displayed scores sum to one over digits.
+            logits = logits[[labels.index(digit) for digit in LABELS]]
+            labels = LABELS
         scores = np.exp(logits-logits.max())
         scores /= scores.sum()
-        top = [[self.labels[i], float(scores[i])] for i in np.argsort(-scores)[:3]]
+        top = [[labels[i], float(scores[i])] for i in np.argsort(-scores)[:3]]
         return {"top": top, "ms": ms}

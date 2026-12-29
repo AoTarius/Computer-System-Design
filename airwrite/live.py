@@ -64,9 +64,12 @@ class Handler(BaseHTTPRequestHandler):
             with lock:
                 rows = list(samples)
             if req["action"] == "predict":
-                variant = req.get("variant", "accelaug") if req.get("calculator") is True else "digits"
+                calculator = req.get("calculator") is True
+                variant = req.get("variant", "accelaug") if calculator else "accelaug"
                 model = models[variant]
-                result = model.predict(rows, float(req["start"]), req["seconds"])
+                result = model.predict(rows, float(req["start"]), req["seconds"],
+                                       digits_only=not calculator,
+                                       segmented=calculator and req.get("segmented") is True)
                 result["variant"] = variant
             else:
                 result = dataset.update(req, rows)
@@ -84,8 +87,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/":
             body = (ROOT / "web/live.html").read_bytes()
             mime = "text/html"
-        elif self.path == "/calculator.js":
-            body = (ROOT / "web/calculator.js").read_bytes()
+        elif self.path in ("/calculator.js", "/motion.js"):
+            body = (ROOT / "web" / self.path[1:]).read_bytes()
             mime = "application/javascript"
         elif self.path == "/samples":
             with lock:
@@ -106,7 +109,6 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     models = {
-        "digits": Recognizer(ROOT / "artifacts/cnn_cv/full"),
         "baseline": Recognizer(ROOT / "artifacts/cnn_cv15/full", CALC_LABELS),
         "accelaug": Recognizer(ROOT / "artifacts/cnn_v2/accelaug/full", CALC_LABELS),
         "weightedaug": Recognizer(ROOT / "artifacts/cnn_v2/weightedaug/full", CALC_LABELS),
