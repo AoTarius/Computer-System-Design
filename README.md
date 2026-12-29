@@ -48,7 +48,7 @@ AirWrite 使用正点原子 ATK-DLRK3568 和 SH3001 六轴传感器识别空中�
 |---|---|
 | [live.command](live.command) | Mac 双击启动入口 |
 | [airwrite/](airwrite/) | 本地服务、数据读写、六轴预处理、模型推理 |
-| [airwrite/training/](airwrite/training/) | CNN、模拟数据、训练、交叉验证与 V2 增强 |
+| [airwrite/training/](airwrite/training/) | CNN、模拟数据、训练、交叉验证与 V2、V3 增强 |
 | [airwrite/analysis/](airwrite/analysis/) | 波形、混淆矩阵、模型对比和数字 2 诊断 |
 | [web/](web/) | 实时页面、竖屏预览与计算器运算逻辑 |
 | [board/app/](board/app/) | 竖屏 Qt 计算器、自动分笔、板载按键和 RKNN 模型 |
@@ -64,11 +64,14 @@ AirWrite 使用正点原子 ATK-DLRK3568 和 SH3001 六轴传感器识别空中�
 | 页面选项 | 模型目录 | 分类输入 |
 |---|---|---|
 | 空中计算器 · V2 加速度增强（默认） | [accelaug/full](artifacts/cnn_v2/accelaug/full/) | 三轴加速度，六轴检测静止 |
+| 空中计算器 · V3-E 重力归一化 | [V3-E/full](artifacts/cnn_v3/V3-E/full/) | 三轴加速度，估计重力方向后校正倾斜 |
 | 空中计算器 · V2 六轴增强 | [weightedaug/full](artifacts/cnn_v2/weightedaug/full/) | 六轴，降低陀螺仪权重 |
 | 空中计算器 · V1 原版六轴 | [cnn_cv15/full](artifacts/cnn_cv15/full/) | 六轴，十五类 |
 | 实时识别 · V2 加速度增强 | [accelaug/full](artifacts/cnn_v2/accelaug/full/) | 与计算器默认模型共享权重，仅在数字 0–9 间计算得分 |
 
 [训练批次 A](data/real/caq_a/) 有 15 类各 10 条。[验证批次 B](data/real/caq_b/) 包含数字 2 和 3 各 10 条，其中数字 2 已用于选型，不能代表全部类别的独立测试结果。
+
+Mac 计算器和调试实验台默认使用 V2 加速度增强。停止当前输入后可在模型列表切换至 V3-E，或在实验台用同一份录制重跑。若缺少 V3-E 文件，列表仍保留旧模型，可按[训练说明](docs/development.md)运行 `python -m airwrite.training.evaluate_v3 --models V3-E` 后重启网页服务。模型选择不改变独立数字识别或板端部署。
 
 **本地备份时请包含 data 和 artifacts。** 这两个目录被 Git 忽略。运行时每个模型需要同目录的 `airwrite.onnx` 和 `meta.json`。
 

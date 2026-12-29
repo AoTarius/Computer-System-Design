@@ -26,6 +26,32 @@ last_sample = 0
 closing = threading.Event()
 
 
+# Insertion order determines the default for both Mac model selectors.
+VARIANTS = {
+    "accelaug": ("V2 · 加速度增强", "cnn_v2/accelaug/full"),
+    "V3-E": ("V3-E · 重力归一化", "cnn_v3/V3-E/full"),
+    "weightedaug": ("V2 · 六轴增强", "cnn_v2/weightedaug/full"),
+    "baseline": ("V1 · 原版六轴", "cnn_cv15/full"),
+}
+
+
+def load_models():
+    loaded = {}
+    for key, (_, path) in VARIANTS.items():
+        folder = ROOT / "artifacts" / path
+        if key == "V3-E" and not all((folder / f).is_file() for f in ("airwrite.onnx", "meta.json")):
+            print("缺少 V3-E 模型或配置，保留 V2 和 V1 选项。", flush=True)
+            continue
+        loaded[key] = Recognizer(folder, CALC_LABELS)
+    return loaded
+
+
+def model_page(filename):
+    options = "".join(f'<option value="{key}">{label}</option>'
+                      for key, (label, _) in VARIANTS.items() if key in models)
+    return (ROOT / "web" / filename).read_text().replace("<!--MODEL_OPTIONS-->", options).encode()
+
+
 def read_board():
     global last_sample
     while not closing.is_set():
@@ -107,10 +133,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         global last_visit
         if self.path == "/":
-            body = (ROOT / "web/live.html").read_bytes()
+            body = model_page("live.html")
             mime = "text/html"
         elif self.path == "/lab":
-            body = (ROOT / "web/lab.html").read_bytes()
+            body = model_page("lab.html")
             mime = "text/html"
         elif self.path == "/settings":
             body = json.dumps(shared.settings()).encode()
@@ -137,11 +163,7 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     shared.check_models()
-    models = {
-        "baseline": Recognizer(ROOT / "artifacts/cnn_cv15/full", CALC_LABELS),
-        "accelaug": Recognizer(ROOT / "artifacts/cnn_v2/accelaug/full", CALC_LABELS),
-        "weightedaug": Recognizer(ROOT / "artifacts/cnn_v2/weightedaug/full", CALC_LABELS),
-    }
+    models = load_models()
     with ThreadingHTTPServer(("127.0.0.1", 8765), Handler) as server:
         server.timeout = 1
         reader = threading.Thread(target=read_board, daemon=True)

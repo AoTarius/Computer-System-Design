@@ -18,6 +18,18 @@ MODES = ('amp', 'time', 'combined', 'norm', 'enhanced')
 EPOCHS = 20
 
 
+def level_acceleration(a):
+    """Align estimated gravity to +Z by the shortest rotation, leaving yaw free."""
+    g = a[:, :, :, :10].mean(3, keepdim=True)
+    g = g / g.square().sum(1, keepdim=True).clamp_min(1e-8).sqrt()
+    x, y, z = g.split(1, dim=1)
+    ax, ay, az = a.split(1, dim=1)
+    # Rodrigues rotation about g cross +Z. The experiment uses face-up poses.
+    h = (x*ax + y*ay) / (1 + z).clamp_min(1e-5)
+    aligned = torch.cat((ax-x*(az+h), ay-y*(az+h), x*ax+y*ay+z*az), dim=1)
+    return torch.where(z < -.9999, torch.cat((ax,-ay,-az), dim=1), aligned)
+
+
 class CenterScale(nn.Module):
     """Keep relative XYZ amplitudes within each sensor. Export with ONNX."""
     def __init__(self, mode):
@@ -30,6 +42,8 @@ class CenterScale(nn.Module):
             return v / ((v*v).mean(3,keepdim=True)+1e-5).sqrt()
         if "accel" in self.mode:x=x[:,:3]
         if "gyro" in self.mode:x=x[:,3:]
+        if self.mode == "levelaccel":
+            x = level_acceleration(x)
         if "accel" in self.mode or "gyro" in self.mode:
             v=x-x.mean(3,keepdim=True)
             return v / ((v*v).mean((1,3),keepdim=True)+1e-5).sqrt()

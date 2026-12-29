@@ -11,7 +11,7 @@ section{overflow-x:auto;border:1px solid #dfe7ea;border-radius:9px}select{backgr
 </style>
 <small>AIRWRITE　 /　MAC CPU　 /　V3</small>
 <h1>握持角度变化对手写识别的影响</h1>
-<p>V2 和 V3-A 使用加速度三轴，V3-B 同时使用陀螺仪。V3 训练时在 ±45° 内对每条轨迹随机旋转。以下均为固定坐标旋转模拟。</p>
+<p>V3-A、C 使用加速度，分别增强至 ±45°、±30°。V3-B、D 采用六轴和 ±45° 增强，D 将归一化后的角速度乘以 0.25。V3-E 先用每笔前 10% 的加速度估计重力方向，再校正倾斜，训练增强至 ±30°。测试模拟固定坐标旋转。</p>
 <h2>15 类首选准确率</h2>
 <section id="summary"></section>
 <p>每档角度均包含 X、Y、Z 三轴的正负方向。横条越长，准确率越高。原始轨迹仅计一次。</p>
@@ -21,6 +21,11 @@ section{overflow-x:auto;border:1px solid #dfe7ea;border-radius:9px}select{backgr
 <div class="row"><h2>混淆矩阵</h2><select id="model" aria-label="模型"></select></div>
 <p>使用上方选定角度。行是真实类别，列是首选预测。格内为该行占比（%），空白表示零。绿色为正确识别，橙色为误判。</p>
 <section id="matrix"></section>
+<div id="trial" hidden>
+<h2>连续输入与跨批次复测</h2>
+<p>左侧三列为五次全量复训的累计正确次数。2 和 3 各复用 10 份 B 批次样本，算式复用同一条原始录制。右侧三列为导出模型在各轴六个旋转方向与角度组合中完整识别 12+35~ 并算出 47 的次数。</p>
+<section id="stable"></section>
+</div>
 <h2>B 批次复测</h2><section id="extra"></section>
 <p>另见同目录的 <a href="replay.csv">连续书写回放</a> 与 <a href="stability.csv">五次全量训练复测</a>（运行可选复测命令后生成）。</p>
 <footer>主实验使用 A 批次 150 条轨迹，每类 10 条。按原始文件分层做 5 折交叉验证，重复 5 次。每个测试视角只评估未参与该折训练的轨迹。不同旋转和重复划分会复用原始记录。B 批次只有 2、3 各 10 条，使用 A 全量训练的模型复测，曾用于选型，仅供参考。上表不测自动分笔或新用户泛化。</footer>
@@ -34,12 +39,17 @@ function table(id,head,body){
 for(const [key,title] of [['rotated','全部非零角度'],['0','原始'],...[15,30,45].map(x=>[x,'±'+x+'°']),...['X','Y','Z'].flatMap(a=>[-45,-30,-15,15,30,45].map(n=>[a+n,a+' '+(n>0?'+':'')+n+'°']))])
  get('view').add(new Option(title,key))
 names.forEach(n=>get('model').add(new Option(n,n)))
-get('model').value='V3-B'
+get('model').value='V3-E'
 for(const [id,metric] of [['summary','top'],['extra','batch_b']]){
  table(id,['模型','原始','±15°','±30°','±45°'],names.map(n=>['>'+n,...[0,15,30,45].map(k=>{
  const v=data[n][k][metric]
  return ' style="background:linear-gradient(to right,#cbeee4 '+v+'%,white '+v+'%)">'+fmt(v)
  })]))
+}
+const trials=__TRIALS__
+if(trials.length){
+ get('trial').hidden=false
+ table('stable',['模型','2','3','原始算式','X 轴','Y 轴','Z 轴'],trials.map(row=>row.map(v=>'>'+v)))
 }
 function draw(){
  const view=get('view').value

@@ -74,11 +74,34 @@ def summarize():
     return result
 
 
+def trials():
+    if not all((OUT/f).exists() for f in ('stability.csv','replay.csv')):
+        return []
+    with (OUT/'stability.csv').open() as f:
+        runs = list(csv.DictReader(f))
+    with (OUT/'replay.csv').open() as f:
+        clips = list(csv.DictReader(f))
+
+    def correct(rows):
+        return sum(r['choices']=='12+35~' and r['result']=='47' for r in rows)
+
+    result = []
+    for name in NAMES:
+        group = [r for r in runs if r['model']==name]
+        sample = [r for r in clips if r['model']==name]
+        if len(group)!=5 or len(sample)!=19:
+            return []
+        digits = [str(sum(int(r[d+'_correct']) for r in group))+'/50' for d in '23']
+        axes = [str(correct(r for r in sample if r['axis']==a))+'/6' for a in 'XYZ']
+        result.append([name, *digits, str(correct(group))+'/5', *axes])
+    return result
+
+
 def main():
     data=summarize()
     template = Path(__file__).with_name('v3_report.html')
     html = template.read_text().replace('__RESULTS__', json.dumps(data))
-    (OUT/'report.html').write_text(html)
+    (OUT/'report.html').write_text(html.replace('__TRIALS__',json.dumps(trials())))
     for name,groups in data.items():
         print(name, [(k,v['top'],v['four'],v['four_plus'],v['masked']) for k,v in groups.items() if len(k)<=2 or k=='rotated'])
 

@@ -34,3 +34,20 @@ class OrientationTests(unittest.TestCase):
         a, b = CenterScale('accelaug'), CenterScale('enhanced')
         torch.testing.assert_close(a(x), a(y))
         self.assertFalse(torch.allclose(b(x), b(y)))
+
+    def test_gravity_alignment(self):
+        # The first ten samples are stationary. The rest contain a stroke.
+        ref = torch.zeros(2, 6, 1, 100)
+        ref[:, 2] = 9
+        ref[:, 0, :, 10:] = torch.linspace(-1, 1, 90)
+        tilted = rotate(ref, rotation(torch.eye(3)[:2], torch.tensor([45., -30.])))
+        level = CenterScale('levelaccel')
+        torch.testing.assert_close(level(tilted), level(ref), atol=1e-5, rtol=1e-5)
+        self.assertTrue(torch.isfinite(level(torch.zeros_like(ref))).all())
+
+    def test_gyro_weight(self):
+        x = torch.randn(3, 6, 1, 100)
+        b = CenterScale('enhanced')(x)
+        d = CenterScale('weightedaug')(x)
+        torch.testing.assert_close(d[:, :3], b[:, :3])
+        torch.testing.assert_close(d[:, 3:], b[:, 3:]*.25)

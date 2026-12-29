@@ -1,4 +1,6 @@
 """Mac-only orientation experiment. Never write production artifacts."""
+import argparse
+from functools import partial
 import csv
 import json
 from pathlib import Path
@@ -14,7 +16,9 @@ from airwrite.training.enhance import EPOCHS, augment, fit, inputs
 
 OUT = Path('artifacts/cnn_v3')
 SEEDS = range(42, 47)
-MODES = {'V2': 'accelaug', 'V3-A': 'accelaug', 'V3-B': 'enhanced'}
+MODES = {'V2': 'accelaug', 'V3-A': 'accelaug', 'V3-B': 'enhanced',
+         'V3-C': 'accelaug', 'V3-D': 'weightedaug', 'V3-E': 'levelaccel'}
+ANGLE = {'V3-A': 45, 'V3-B': 45, 'V3-C': 30, 'V3-D': 45, 'V3-E': 30}
 VIEWS = [('base', 0)] + [(axis, deg) for axis in 'XYZ' for deg in (-45,-30,-15,15,30,45)]
 
 
@@ -32,7 +36,7 @@ def rotate(x, r):
     return (r[:,None] @ x.reshape(-1,2,3,LENGTH)).reshape_as(x)
 
 
-def wide(x):
+def wide(x, limit=45):
     z = augment(x, 'time')
     n = len(z)
     gain = torch.empty(n,1,1,1).uniform_(-.65,.65).exp()
@@ -40,7 +44,7 @@ def wide(x):
     z = (z-center)*gain + center
     axes = torch.nn.functional.normalize(torch.randn(n,3), dim=1)
     axes[::2] = torch.eye(3)[torch.randint(3, ((n+1)//2,))]
-    r = rotation(axes, torch.empty(n).uniform_(-45,45))
+    r = rotation(axes, torch.empty(n).uniform_(-limit,limit))
     return rotate(z, r) + torch.randn_like(z)*.025
 
 
@@ -51,7 +55,8 @@ def views(x):
 
 
 def train(x,y,tr,seed,name):
-    return fit(x,y,tr,seed,MODES[name],transform=None if name=='V2' else wide)
+    transform = None if name == 'V2' else partial(wide, limit=ANGLE[name])
+    return fit(x,y,tr,seed,MODES[name],transform=transform)
 
 
 def evaluate(paths,x,y,name):
@@ -106,12 +111,15 @@ def export(x,y,b,name):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--models', nargs='+', choices=list(MODES), default=list(MODES))
+    args = parser.parse_args()
     torch.set_num_threads(1)
     paths,x,y,_=inputs()
     bfiles=sorted(Path('data/real/caq_b').glob('[23]/*.csv'))
     b=torch.from_numpy(np.stack([load_sample(p) for p in bfiles]))
     assert len(b)==20
-    for name in MODES:
+    for name in args.models:
         evaluate(paths,x,y,name)
         if name=='V2':
             rt=ort.InferenceSession('artifacts/cnn_v2/accelaug/full/airwrite.onnx',
