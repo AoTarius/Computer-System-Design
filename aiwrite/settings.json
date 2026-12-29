@@ -1,0 +1,8 @@
+{
+  "startLevel": 2.8,
+  "stopLevel": 1.65,
+  "pause": 0.28,
+  "guard": 0.20,
+  "returnPause": 0.18,
+  "skipAfter": 0.90
+}

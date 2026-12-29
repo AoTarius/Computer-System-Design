@@ -3,7 +3,7 @@
 Mac 命令从 `caq/` 执行。板端使用 Buildroot 自带的 Python 3。已装好采集程序时无需重复上传。以下上传会替换目标目录中的同名脚本。
 
 ```sh
-../scripts/01-check.command
+./scripts/01-check.command
 ../.tools/adb shell mkdir -p /userdata/A15/projects/caq/airwrite
 ../.tools/adb push board/collect.py /userdata/A15/projects/caq/airwrite/imu_live.py
 ```
@@ -12,7 +12,7 @@ Mac 命令从 `caq/` 执行。板端使用 Buildroot 自带的 Python 3。已装
 
 ## 可选的板端独立采集
 
-停止 Mac 实时服务后，通过 [02-shell.command](../../scripts/02-shell.command) 进入板端。安装新版脚本后可执行：
+停止 Mac 实时服务后，通过 [02-shell.command](../scripts/02-shell.command) 进入板端。安装新版脚本后可执行：
 
 ```sh
 cd /userdata/A15/projects/caq/airwrite
@@ -27,8 +27,72 @@ mkdir -p data/real
 ../.tools/adb pull /userdata/A15/projects/caq/airwrite/data/real/caq_trial data/real/
 ```
 
-## RKNN 路线（待板端验证）
+## 板端复测
 
-1. 在课程 Linux RKNN-Toolkit2 环境中将 [convert.py](convert.py) 和目标 airwrite.onnx 放在一起，运行 `python convert.py airwrite.onnx`。
-2. 把生成的 airwrite.rknn、对应的 meta.json、[predict.py](../airwrite/predict.py) 和 [features.py](../airwrite/features.py) 放在同一板端目录。板端单条推理需要 NumPy 和 RKNN-Lite2。
-3. 执行 `python3 predict.py 样本.csv --model airwrite.rknn`，与 Mac 上相同样本的输出对比。V2 的单样本归一化在模型内，外部仍需匹配 meta.json。当前网页预览仍使用 Mac CPU。
+2026-12-29 已在 RK3568 上验证 V2 加速度增强模型。使用板端 Python 3.8.6、NumPy 1.18.2、RKNN-Toolkit-Lite2 1.5.0、librknnrt 1.5.0 和内核驱动 0.8.2。无需启动 Docker 或网页即可在板端终端执行以下命令。
+
+```sh
+cd /userdata/A15/projects/caq/airwrite/v2_accel_rknn
+python3 predict.py three.csv --model airwrite.rknn
+python3 verify.py airwrite.rknn samples reference.json
+```
+
+第一条推理使用 B 组数字 3 的第一份 CSV，板端得分 62.83%，Mac 为 62.77%。可以把 three.csv 换成其他同格式 CSV。第二条命令逐条加载原始文件，比较板端输出和 Mac 预生成的参考 logits。
+
+| 批次 | 样本 | 首选与 Mac 一致 | RKNN 首选正确 |
+|---|---:|---:|---:|
+| A 训练集 | 150 | 150 | 150 |
+| B 数字 2、3 | 20 | 20 | 20 |
+
+本轮最大绝对 logit 差 0.02871。首次推理 2.46 ms，其余 169 次的中位数 1.48 ms、P95 1.73 ms。计时仅覆盖 RKNNLite.inference 调用，包含 Python 接口开销。数据用于转换一致性验证，不能据此推断新用户准确率。详见 [实测日志](../artifacts/rknn/board-check.log)。
+
+## 模型转换
+
+课程参考《环境配置与AI例程测试》幻灯片 13、15、24，《ATK-DLRK3568_AI例程测试手册》PDF 第 18–20、24–25 页，《模型转换和部署》PDF 第 13–17 页。转换端使用 Linux x86_64 的 Toolkit2，板端使用 aarch64 的 Lite2。
+
+本机保留了已停止的 Docker 容器 `caq-rknn150`。它只挂载 `artifacts/rknn/build` 到 /work。启动 Docker Desktop 后从 caq 目录重新构建时运行下列命令，输出会覆盖 build 中上次转换的同名文件，不改变已部署版本。
+
+```sh
+cp board/convert.py artifacts/cnn_v2/accelaug/full/airwrite.onnx artifacts/cnn_v2/accelaug/full/meta.json artifacts/rknn/build/
+docker start caq-rknn150
+docker exec -e OMP_NUM_THREADS=2 caq-rknn150 python convert.py airwrite.onnx
+docker stop caq-rknn150
+```
+
+若要重建转换环境，先在 caq 目录运行以下命令。此方案用 Debian x86_64 容器替代课程 Ubuntu 虚拟机，仅安装 ONNX 路径所需依赖，使用无窗口 OpenCV，省略 TensorFlow 和 PyTorch。转换工具来自课程原始压缩包，保留其版本。其他模型框架需另装对应依赖。
+
+```sh
+mkdir -p artifacts/rknn/build
+course="$HOME/AoTarius/Works/计算机系统课设/01、AI例程/03、软件及驱动"
+unzip -j "$course/rknn-toolkit2-1.5.0.zip" '*/packages/rknn_toolkit2*cp38*whl' '*/doc/requirements_cp38*' -d artifacts/rknn/build
+docker run -d --platform linux/amd64 --name caq-rknn150 -v "$PWD/artifacts/rknn/build:/work" -w /work python:3.8-slim-bookworm sleep infinity
+docker exec caq-rknn150 sh -ec '
+sed -i "s|http://deb.debian.org|https://deb.debian.org|g" /etc/apt/sources.list.d/debian.sources
+apt-get update -qq
+apt-get install -y --no-install-recommends libgomp1
+grep -vE "^(torch|tensorflow)" requirements_cp38-1.5.0.txt | sed s/opencv-python/opencv-python-headless/ >/tmp/deps
+pip install --only-binary=:all: -r /tmp/deps
+pip install --no-deps *.whl'
+```
+
+输入 ONNX 为 opset 12、NCHW [1,6,1,100]。按 meta.json 对六轴缩放后，模型内部取前三轴并执行单样本归一化。板端按 NHWC [1,1,100,6] 传入 float32，模型转换未启用 INT8 量化。此次 RKNN 的 SHA-256 为 `3571f60df397f76bbf737a7fda9b7f3987c6002ee05df362cee5a9c16acee485`。
+
+## 重新打包与部署
+
+以下命令使用 caq Python 环境。从 caq 目录执行，板端按时间新建目录。模型、样本、参考输出与日志在 Git 忽略目录，备份时需包含 data 和 artifacts。只需单笔推理时可仅复制 airwrite.rknn、meta.json、features.py 和 predict.py，再提供一份 CSV。
+
+```sh
+set -e
+out=artifacts/rknn/check
+mkdir -p "$out"
+cp artifacts/rknn/build/airwrite.rknn artifacts/rknn/build/meta.json airwrite/predict.py airwrite/features.py board/verify.py "$out/"
+python -m board.verify artifacts/rknn/build/airwrite.onnx data/real "$out/reference.json"
+COPYFILE_DISABLE=1 tar -czf "$out/samples.tgz" -C data/real caq_a caq_b
+cp "$(find data/real/caq_b/3 -name '*.csv' | sort | head -1)" "$out/three.csv"
+./scripts/01-check.command
+serial="${RK_SERIAL:-08d0d7182628e629}"
+dest=/userdata/A15/projects/caq/airwrite/v2_accel_$(date +%Y%m%d_%H%M%S)
+../.tools/adb -s "$serial" shell "mkdir $dest"
+../.tools/adb -s "$serial" push "$out/." "$dest/"
+../.tools/adb -s "$serial" shell "cd $dest && mkdir samples && python3 -m tarfile -e samples.tgz samples && python3 verify.py airwrite.rknn samples reference.json"
+```
