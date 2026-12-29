@@ -90,6 +90,7 @@ class Handler(BaseHTTPRequestHandler):
                 model = models[variant]
                 result = model.predict(rows, float(req["start"]), req["seconds"],
                                        digits_only=not calculator, reject_symbols=True,
+                                       expression=req.get("expression") if calculator else None,
                                        segmented=calculator and req.get("segmented") is True)
                 result["variant"] = variant
             else:

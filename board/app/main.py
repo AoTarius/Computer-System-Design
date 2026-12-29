@@ -39,7 +39,7 @@ class Model:
             self.net.release()
             raise RuntimeError('RKNN init failed')
 
-    def predict(self, detector, window, digits=True):
+    def predict(self, detector, window, digits=True, *, expression=None):
         start, end = window
         if self.replay:
             print("window", start, end-start)
@@ -55,7 +55,8 @@ class Model:
         elapsed = (time.perf_counter()-t)*1000
         if not out or out[0].size != len(self.labels) or not np.isfinite(out[0]).all():
             raise RuntimeError('Invalid RKNN result')
-        return candidates(out[0], self.labels, digits, reject_symbols=True), round(elapsed, 2)
+        return candidates(out[0], self.labels, digits, reject_symbols=True,
+                          expression=expression), round(elapsed, 2)
 
 
 class Handler(BaseHTTPRequestHandler):

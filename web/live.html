@@ -382,6 +382,9 @@ function display(){
  buttons()
 }
 async function api(action,params={}){
+ if(action==='predict'&&params.calculator){
+  params.expression=engine.result?'':engine.text
+ }
  const res=await fetch('/dataset',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,session:session(),...params}),signal:AbortSignal.timeout(4000)})
  const result=await res.json()
  if(result.error)throw Error(result.error)

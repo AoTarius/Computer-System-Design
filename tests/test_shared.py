@@ -3,11 +3,30 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import numpy as np
 from airwrite import shared
+from airwrite.dataset import LABELS
+from airwrite.features import candidates
 from board.app.motion import Detector
 
 
 class SharedTests(unittest.TestCase):
+    def test_calculator_candidates(self):
+        logits = np.full(len(LABELS), -10.)
+        logits[LABELS.index('plus')] = 2
+        logits[LABELS.index('4')] = 1.5
+        logits[LABELS.index('1')] = .2
+        for text in ('', '12+', '12−', '12×', '12/'):
+            top = candidates(logits, LABELS, expression=text)
+            self.assertEqual(top[0][0], '4')
+            self.assertGreater(top[0][1], .4)
+            self.assertTrue(all(name.isdigit() for name, _ in top))
+        self.assertEqual(candidates(logits, LABELS, expression='12')[0][0], 'plus')
+        self.assertEqual(candidates(logits, LABELS, True, True), [])
+        logits[LABELS.index('confirm')] = 3
+        self.assertEqual(candidates(logits, LABELS, expression='12')[0][0], 'confirm')
+        self.assertLess(candidates(np.zeros(15), LABELS, expression='')[0][1], .4)
+
     def test_settings(self):
         config = shared.settings()
         with tempfile.TemporaryDirectory() as folder, patch.object(shared, 'SETTINGS', Path(folder)/'test.json'):

@@ -58,7 +58,9 @@ class Session:
         self.revision += 1
 
     def recognize(self, window):
-        self.top, self.ms = self.model.predict(self.detector, window, self.digits)
+        expression = None if self.digits else ('' if self.calc.result else self.calc.text)
+        self.top, self.ms = self.model.predict(self.detector, window, self.digits,
+                                               expression=expression)
         self.revision += 1
         self.notice = ''
         print('prediction', self.top, self.ms, 'ms', flush=True)

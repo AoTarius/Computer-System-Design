@@ -30,6 +30,18 @@ class TestCalculator(unittest.TestCase):
         calc.edit('back')
         self.assertEqual(calc.text,'7/')
 
+    def test_expression_context(self):
+        model = Mock()
+        model.predict.return_value = ([], 1)
+        session = Session({}, model)
+        for text, result, digits, expected in [
+            ('', '', False, ''), ('12+', '', False, '12+'), ('12', '', False, '12'),
+            ('12+35', '47', False, ''), ('12+', '', True, None)
+        ]:
+            session.calc.text, session.calc.result, session.digits = text, result, digits
+            session.recognize((0, 2))
+            self.assertEqual(model.predict.call_args.kwargs['expression'], expected)
+
     def test_modes(self):
         config = json.loads(Path(__file__).with_name('settings.json').read_text())
         model = Mock()

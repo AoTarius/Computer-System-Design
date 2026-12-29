@@ -56,13 +56,19 @@ def model_input(rows, start, seconds, mean, std, *, segmented=False):
     return (x-mean)/std
 
 
-def candidates(logits, labels, digits=False, reject_symbols=False):
+def candidates(logits, labels, digits=False, reject_symbols=False, *, expression=None):
+    """None keeps raw inference. An empty expression starts a new calculation."""
     scores = np.asarray(logits, dtype=np.float32).flatten()
     if scores.size != len(labels) or not np.isfinite(scores).all():
         raise ValueError('模型输出无效')
-    if digits:
-        if reject_symbols and labels[np.argmax(scores)] not in LABELS:
-            return []
+    # Digit mode rejects symbol gestures. Calculator mode instead masks illegal
+    # symbols before softmax, even when a symbol has the highest raw score.
+    if digits and reject_symbols and labels[np.argmax(scores)] not in LABELS:
+        return []
+    if expression is not None and (not isinstance(expression, str) or len(expression) > 64):
+        raise ValueError('算式无效')
+    needs_digit = expression is not None and expression[-1:] not in LABELS
+    if digits or needs_digit:
         scores = scores[[labels.index(digit) for digit in LABELS]]
         labels = LABELS
     scores = np.exp(scores-scores.max())

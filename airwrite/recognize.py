@@ -19,7 +19,8 @@ class Recognizer:
         self.runtime = ort.InferenceSession(str(folder / "airwrite.onnx"),
                                             providers=["CPUExecutionProvider"])
 
-    def predict(self, rows, start, seconds, *, digits_only=False, segmented=False, reject_symbols=False):
+    def predict(self, rows, start, seconds, *, digits_only=False, segmented=False,
+                reject_symbols=False, expression=None):
         x = model_input(rows, start, seconds, self.mean, self.std, segmented=segmented)
         if x is None:
             return {"top": [], "ms": None}
@@ -27,5 +28,5 @@ class Recognizer:
         begin = perf_counter()
         logits = self.runtime.run(None, {"imu": z})[0][0]
         ms = (perf_counter()-begin)*1000
-        top = candidates(logits, self.labels, digits_only, reject_symbols)
+        top = candidates(logits, self.labels, digits_only, reject_symbols, expression=expression)
         return {"top": top, "ms": ms}
