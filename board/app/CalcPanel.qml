@@ -67,6 +67,7 @@ Item {
             model:3
             Rectangle{
                 width:208;height:107;radius:18
+                FocusRing { selected: s.button==="pick/"+s.revision+"/"+index }
                 property var pair:panel.guesses[index]
                 color:s.chosen===index?"#103831":"#142338"
                 border.width:2;border.color:s.chosen===index?mint:"#283e54"
@@ -87,6 +88,7 @@ Item {
         Repeater {
             model:["single","timed","auto"]
             Rectangle {
+                FocusRing { selected: s.button===modelData }
                 width:208;height:102;radius:20
                 property bool active: s.mode===modelData
                 color:active?"#ffbb7a":index===2?mint:"#203249"
@@ -101,6 +103,7 @@ Item {
         Repeater {
             model:["back","clear","equals"]
             Rectangle{
+                FocusRing { selected: s.button===modelData }
                 width:208;height:96;radius:20;color:"#203249"
                 Text{anchors.centerIn:parent;font.pixelSize:index===2?43:29;color:index===2?mint:"white";text:["退格","清空","="][index]}
                 MouseArea{anchors.fill:parent;onClicked:panel.action(modelData)}

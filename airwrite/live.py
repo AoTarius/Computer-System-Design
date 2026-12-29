@@ -28,7 +28,7 @@ closing = threading.Event()
 def read_board():
     global last_sample
     while not closing.is_set():
-        command = "cd /userdata/A15/projects/caq/airwrite && exec python3 -u imu_live.py --live"
+        command = "cd /userdata/A15/projects/caq/aiwrite && exec python3 -u tools/imu_live.py --live"
         with subprocess.Popen([ADB, "-s", SERIAL, "shell", command],
                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True) as proc:
             with lock:

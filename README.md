@@ -8,7 +8,7 @@ AirWrite 使用正点原子 ATK-DLRK3568 和 SH3001 六轴传感器识别空中�
 
 ## 板端竖屏计算器
 
-在 Mac 双击 [启动](aiwrite/start.command) 或 [停止](aiwrite/stop.command)。板端独立运行，V+ 暂停或继续，V− 退格，长按 V+ 打开菜单。详见 [板端使用说明](aiwrite/README.md)。网页服务和板端程序共用传感器，切换前请先停止正在使用的程序。
+在 Mac 双击 [启动](board/app/start.command) 或 [停止](board/app/stop.command)。板端独立运行，V+ 暂停或继续，V− 退格，长按 V+ 打开菜单。详见 [板端使用说明](board/app/README.md)。网页服务和板端程序共用传感器，切换前请先停止正在使用的程序。
 
 ## 网页版日常使用
 
@@ -48,7 +48,7 @@ AirWrite 使用正点原子 ATK-DLRK3568 和 SH3001 六轴传感器识别空中�
 | [airwrite/training/](airwrite/training/) | CNN、模拟数据、训练、交叉验证与 V2 增强 |
 | [airwrite/analysis/](airwrite/analysis/) | 波形、混淆矩阵、模型对比和数字 2 诊断 |
 | [web/](web/) | 实时页面、竖屏预览与计算器运算逻辑 |
-| [aiwrite/](aiwrite/) | 竖屏 Qt 计算器、自动分笔、板载按键和 RKNN 模型 |
+| [board/app/](board/app/) | 竖屏 Qt 计算器、自动分笔、板载按键和 RKNN 模型 |
 | [scripts/](scripts/) | Mac 连接检查、板端终端与示例启动脚本 |
 | [board/](board/) | 板端采集代码、Linux RKNN 转换脚本 |
 | [tests/](tests/) | Python 单元测试、JavaScript 计算和手势回放 |

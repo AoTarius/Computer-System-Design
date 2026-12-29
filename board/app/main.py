@@ -19,6 +19,7 @@ from keys import Keypad, board_keys
 
 ROOT = Path(__file__).resolve().parent
 os.chdir(ROOT)
+MODEL_DIR = ROOT.parent / 'models' / 'v2_accel_rknn'
 CONFIG = json.loads(Path('settings.json').read_text())
 PORT = 18768
 commands = queue.Queue()
@@ -28,12 +29,12 @@ stopping = threading.Event()
 class Model:
     def __init__(self):
         from rknnlite.api import RKNNLite
-        meta = json.loads(Path('meta.json').read_text())
+        meta = json.loads((MODEL_DIR / 'meta.json').read_text())
         self.labels = meta['labels']
         assert self.labels[:10] == list('0123456789') and meta['length'] == 100
         self.mean, self.std = (np.array(meta[k],np.float32).reshape(6,1,1) for k in ('mean','std'))
         self.net = RKNNLite()
-        if self.net.load_rknn('airwrite.rknn') or self.net.init_runtime():
+        if self.net.load_rknn(str(MODEL_DIR / 'airwrite.rknn')) or self.net.init_runtime():
             self.net.release()
             raise RuntimeError('RKNN init failed')
 
@@ -104,16 +105,16 @@ def live(model, screen, server):
                 command = commands.get_nowait()
                 if command == 'exit':
                     return
-                pad.options = []
                 session.control(command)
+                pad.focus = 'pause' if session.digits else 'auto'
             # Ignore button motion and start from a fresh quiet period after release.
-            if pad.held or pad.options or now < pad.block_until:
+            if pad.held or now < pad.block_until:
                 session.detector = None
                 session.anchor = t+2
             else:
                 session.feed((t,name,x,y,z))
             if now-last_draw >= .065:
-                server.snapshot = json.dumps(dict(session.snapshot(t), **pad.snapshot(now))).encode()
+                server.snapshot = json.dumps(dict(session.snapshot(t), **pad.snapshot(session))).encode()
                 last_draw = now
                 if now-last_log >= 10:
                     print('live',session.phase(t),'sensor',t,flush=True)

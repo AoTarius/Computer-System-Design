@@ -52,6 +52,7 @@ Window {
         scale: Math.min(win.width/720,win.height/1280)
         Text { x:36;y:35;text:win.snapshot.digits?"AirWrite":"AirCalc";color:"white";font.pixelSize:44;font.bold:true }
         Rectangle {
+            FocusRing { selected: win.snapshot.button==="switch" }
             x:290;y:28;width:246;height:68;radius:18;color:"#203249"
             Text { anchors.centerIn:parent;text:win.snapshot.digits?"切换至计算器":"切换至数字识别";color:mint;font.pixelSize:25 }
             MouseArea { anchors.fill:parent;onClicked:win.command("switch") }
@@ -62,6 +63,7 @@ Window {
             onAction:win.command(cmd)
         }
         Rectangle {
+            FocusRing { selected: win.snapshot.button==="exit" }
             x:558;y:28;width:128;height:68;radius:18;color:"#203249"
             Text { anchors.centerIn:parent;text:"退出  ×";color:"white";font.pixelSize:26 }
             MouseArea { anchors.fill:parent;onClicked:Qt.quit() }
@@ -127,6 +129,7 @@ Window {
             Repeater {
                 model:["back","clear","pause"]
                 Rectangle {
+                    FocusRing { selected: win.snapshot.button===modelData }
                     width:208;height:104;radius:21;color:index===2?mint:"#203249"
                     Text { anchors.centerIn:parent;font.pixelSize:32;font.bold:true;color:index===2?"#0c2524":"white"
                         text:index===0?"退格":index===1?"清空":phase==="paused"?"继续":"暂停" }
@@ -136,33 +139,8 @@ Window {
         }
         Text {
             x:28;y:1238;width:664;height:36;horizontalAlignment:Text.AlignHCenter
-            color:win.snapshot.key?mint:soft;font.pixelSize:21
-            text:win.snapshot.key||"V+  开始 / 暂停      V−  退格      长按 V+  更多"
-        }
-        Rectangle {
-            anchors.fill:parent;color:"#e60a121e"
-            visible:!!win.snapshot.menu && win.snapshot.menu.length>0
-            MouseArea { anchors.fill:parent }
-            Text{x:42;y:92;text:"按键菜单";color:"white";font.pixelSize:48;font.bold:true}
-            Text{x:44;y:186;text:"V−  下一项     V+  确认     ESC  返回";color:mint;font.pixelSize:28}
-            Text{x:44;y:246;text:"长按 V− 可向前选择";color:soft;font.pixelSize:24}
-            Grid {
-                x:36;y:330;columns:2;spacing:16
-                Repeater {
-                    model:win.snapshot.menu||[]
-                    Rectangle {
-                        width:316;height:119;radius:18
-                        property bool current:win.snapshot.focus===index
-                        color:current?mint:"#203249"
-                        Text{
-                            width:parent.width-12;height:parent.height;anchors.centerIn:parent
-                            horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter
-                            font.pixelSize:31;font.bold:true;fontSizeMode:Text.Fit;minimumPixelSize:22
-                            text:modelData;color:parent.current?"#0c2524":"white"
-                        }
-                    }
-                }
-            }
+            color:mint;font.pixelSize:24;font.bold:true
+            text:"V−  下一个按钮      V+  确认      "+(win.snapshot.position||1)+" / "+(win.snapshot.total||8)
         }
     }
 }

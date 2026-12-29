@@ -1,11 +1,17 @@
 # RK3568 采集与部署
 
+## 板端独立应用
+
+[竖屏计算器和数字识别](app/README.md) 位于 `board/app/`。Mac 上双击 [启动](app/start.command) 或 [停止](app/stop.command)。开发板上的项目路径为 `/userdata/A15/projects/caq/aiwrite`。其中 `app/` 存放计算器，`tools/` 存放采集脚本，`models/v2_accel_rknn/` 存放共享模型及验证工具，`data/` 存放采集数据。下方的采集脚本供 Mac 网页版使用，和独立应用共用传感器，请分开运行。
+
+## 网页版六轴采集
+
 Mac 命令从项目根目录执行。板端使用 Buildroot 自带的 Python 3。已装好采集程序时无需重复上传。以下上传会替换目标目录中的同名脚本。
 
 ```sh
 ./scripts/01-check.command
-./.tools/adb shell mkdir -p /userdata/A15/projects/caq/airwrite
-./.tools/adb push board/collect.py /userdata/A15/projects/caq/airwrite/imu_live.py
+./.tools/adb shell mkdir -p /userdata/A15/projects/caq/aiwrite/tools
+./.tools/adb push board/collect.py /userdata/A15/projects/caq/aiwrite/tools/imu_live.py
 ```
 
 [collect.py](collect.py) 在板端以 imu_live.py 命名。Mac 服务会自动通过 ADB 启动它的 `--live` 模式。若出现设备找不到，检查板端 `/proc/bus/input/devices` 中的 gsensor 和 gyro。
@@ -15,8 +21,8 @@ Mac 命令从项目根目录执行。板端使用 Buildroot 自带的 Python 3�
 停止 Mac 实时服务后，通过 [02-shell.command](../scripts/02-shell.command) 进入板端。安装新版脚本后可执行：
 
 ```sh
-cd /userdata/A15/projects/caq/airwrite
-python3 imu_live.py caq_trial 0 --count 1 --seconds 2.5
+cd /userdata/A15/projects/caq/aiwrite
+python3 tools/imu_live.py caq_trial 0 --count 1 --seconds 2.5
 exit
 ```
 
@@ -24,7 +30,7 @@ exit
 
 ```sh
 mkdir -p data/real
-./.tools/adb pull /userdata/A15/projects/caq/airwrite/data/real/caq_trial data/real/
+./.tools/adb pull /userdata/A15/projects/caq/aiwrite/data/real/caq_trial data/real/
 ```
 
 ## 板端复测
@@ -32,7 +38,7 @@ mkdir -p data/real
 2026-12-29 已在 RK3568 上验证 V2 加速度增强模型。使用板端 Python 3.8.6、NumPy 1.18.2、RKNN-Toolkit-Lite2 1.5.0、librknnrt 1.5.0 和内核驱动 0.8.2。无需启动 Docker 或网页即可在板端终端执行以下命令。
 
 ```sh
-cd /userdata/A15/projects/caq/airwrite/v2_accel_rknn
+cd /userdata/A15/projects/caq/aiwrite/models/v2_accel_rknn
 python3 predict.py three.csv --model airwrite.rknn
 python3 verify.py airwrite.rknn samples reference.json
 ```
@@ -92,7 +98,7 @@ COPYFILE_DISABLE=1 tar -czf "$out/samples.tgz" -C data/real caq_a caq_b
 cp "$(find data/real/caq_b/3 -name '*.csv' | sort | head -1)" "$out/three.csv"
 ./scripts/01-check.command
 serial="${RK_SERIAL:-08d0d7182628e629}"
-dest=/userdata/A15/projects/caq/airwrite/v2_accel_$(date +%Y%m%d_%H%M%S)
+dest=/userdata/A15/projects/caq/aiwrite/models/v2_accel_$(date +%Y%m%d_%H%M%S)
 ./.tools/adb -s "$serial" shell "mkdir $dest"
 ./.tools/adb -s "$serial" push "$out/." "$dest/"
 ./.tools/adb -s "$serial" shell "cd $dest && mkdir samples && python3 -m tarfile -e samples.tgz samples && python3 verify.py airwrite.rknn samples reference.json"

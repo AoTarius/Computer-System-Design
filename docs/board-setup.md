@@ -2,7 +2,7 @@
 
 用 Mac 通过 USB 控制正点原子 ATK-DLRK3568。日常传文件、进终端、跑已有模型都可以直接在 Mac 上做，无需启动 UTM。
 
-[返回项目首页](../README.md) · [板端计算器](../aiwrite/README.md)
+[返回项目首页](../README.md) · [板端计算器](../board/app/README.md)
 
 ## 第一次连接
 

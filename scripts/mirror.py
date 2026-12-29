@@ -8,7 +8,7 @@ import termios
 import time
 import tty
 
-model = Path("/userdata/A15/projects/caq/airwrite/v2_accel_rknn")
+model = Path("/userdata/A15/projects/caq/aiwrite/models/v2_accel_rknn")
 os.chdir(model if model.is_dir() else "/userdata/A15")
 
 
