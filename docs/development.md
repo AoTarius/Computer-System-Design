@@ -68,3 +68,22 @@ shasum -a 256 artifacts/cnn_v2/accelaug/full/{airwrite.onnx,meta.json} board/app
 ```
 
 复测连续输入时，用实验台的 V2 加速度增强模型重跑一份录制并导出 JSON。停止网页服务，部署并停止板端应用后，将同一份 JSON 上传至板端临时目录，按[板端回放说明](../board/app/README.md)运行。比较每个 window 的起点和时长、首选类别与最终算式。RKNN 和 ONNX 的浮点得分可能略有差异。
+
+## Mac 端 V3 旋转实验
+
+在项目根目录使用 caq 环境。以下命令只读现有训练样本和 V2 模型，输出在 `artifacts/cnn_v3/`，重新运行会覆盖该目录的同名结果。
+
+```sh
+python -m airwrite.training.evaluate_v3
+python -m airwrite.training.report_v3
+python -m airwrite.training.replay_v3 "/path/to/recording.json"
+python -m airwrite.training.stability_v3 "/path/to/recording.json"
+```
+
+- 交叉验证使用 A 批次 150 个原始 CSV。每类 10 条，每折留 2 条，分层 5 折，随机种子 42 至 46。按文件先切分，只在训练批次中在线增强。测试时对同一条留出轨迹应用原始视角及 18 种固定旋转，比较全部 15 类首选。汇总时不同角度等权。
+- V2 沿用小角度增强。V3-A 使用加速度，V3-B 使用加速度和角速度，均保留原有的时间、幅值和噪声增强。每批约一半随机挑选 X、Y、Z 中的一轴，另一半从球面随机选轴。角度在 −45° 至 45° 均匀采样，两个传感器在整笔使用同一个旋转矩阵。优化器和训练轮数沿用 V2。
+- `report.html` 可按角度和模型查询混淆矩阵。`summary.csv` 中 top 为首选准确率，lo、hi 是五次重复的范围，accepted 为首选正确且概率至少 40% 的比例，masked 为限定数字后 4 的正确通过率。每个模型的 `cv.csv` 保存逐条结果。
+- V3 全量模型保存在对应的 `full/` 目录，导出 ONNX 后用 170 条原始样本与 PyTorch 逐项比对。B 批次只有 2 和 3，结果单列。可选回放读取实验台导出的 JSON，把坐标旋转放到分笔前，使用当前共享参数和算式规则，输出 `replay.csv`。
+- 相同轨迹的旋转副本和重复验证结果不独立。固定旋转只能模拟传感器坐标系改变，不能代表实际换握姿后手部运动的全部变化。
+
+可选的 `stability_v3` 使用 42 至 46 五个种子分别在整个 A 批次复训，记录 B 批次每类识别正确数与原始录制的连续输入结果。该步骤不覆盖导出的模型。

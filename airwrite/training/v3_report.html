@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AirWrite · 握持角度实验</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1060px;padding:34px 4vw 60px;background:#f5f7f7;color:#16313b;font:15px/1.6 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+h1{font-size:clamp(25px,4vw,40px);margin:5px 0}h2{margin:30px 0 10px;font-size:21px}small,footer,p{color:#506573}small{letter-spacing:2px;font-weight:700}
+table{border-collapse:collapse;width:100%;text-align:right;background:white}td,th{padding:9px 13px;white-space:nowrap;border-bottom:1px solid #e3eaed}th{color:#425965;font-size:13px}th:first-child,td:first-child{text-align:left}
+section{overflow-x:auto;border:1px solid #dfe7ea;border-radius:9px}select{background:white;color:#16313b;padding:8px 14px;border:1px solid #acc1c5;border-radius:6px;font:inherit}
+#matrix td,#matrix th{text-align:center;padding:4px;min-width:32px;font-size:13px;border:1px solid white}
+.row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px}footer{margin-top:20px}
+</style>
+<small>AIRWRITE　 /　MAC CPU　 /　V3</small>
+<h1>握持角度变化对手写识别的影响</h1>
+<p>V2 和 V3-A 使用加速度三轴，V3-B 同时使用陀螺仪。V3 训练时在 ±45° 内对每条轨迹随机旋转。以下均为固定坐标旋转模拟。</p>
+<h2>15 类首选准确率</h2>
+<section id="summary"></section>
+<p>每档角度均包含 X、Y、Z 三轴的正负方向。横条越长，准确率越高。原始轨迹仅计一次。</p>
+<div class="row"><h2>分角度比较</h2><select id="view" aria-label="旋转角度"></select></div>
+<section id="detail"></section>
+<p>“通过”指首选正确且得分达到 40%。4 → + 和 + → 4 分别以真实类别为 4 和 + 的样本为分母。“限数字后 4 通过”模拟算式开头或运算符后的数字重评分。</p>
+<div class="row"><h2>混淆矩阵</h2><select id="model" aria-label="模型"></select></div>
+<p>使用上方选定角度。行是真实类别，列是首选预测。格内为该行占比（%），空白表示零。绿色为正确识别，橙色为误判。</p>
+<section id="matrix"></section>
+<h2>B 批次复测</h2><section id="extra"></section>
+<p>另见同目录的 <a href="replay.csv">连续书写回放</a> 与 <a href="stability.csv">五次全量训练复测</a>（运行可选复测命令后生成）。</p>
+<footer>主实验使用 A 批次 150 条轨迹，每类 10 条。按原始文件分层做 5 折交叉验证，重复 5 次。每个测试视角只评估未参与该折训练的轨迹。不同旋转和重复划分会复用原始记录。B 批次只有 2、3 各 10 条，使用 A 全量训练的模型复测，曾用于选型，仅供参考。上表不测自动分笔或新用户泛化。</footer>
+<script>
+const data=__RESULTS__,names=Object.keys(data),get=id=>document.getElementById(id)
+const labels=[...'0123456789','+','−','×','/','~']
+const fmt=n=>n.toFixed(1)+'%'
+function table(id,head,body){
+ get(id).innerHTML='<table><thead><tr>'+head.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+body.map(row=>'<tr>'+row.map(v=>'<td'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table>'
+}
+for(const [key,title] of [['rotated','全部非零角度'],['0','原始'],...[15,30,45].map(x=>[x,'±'+x+'°']),...['X','Y','Z'].flatMap(a=>[-45,-30,-15,15,30,45].map(n=>[a+n,a+' '+(n>0?'+':'')+n+'°']))])
+ get('view').add(new Option(title,key))
+names.forEach(n=>get('model').add(new Option(n,n)))
+get('model').value='V3-B'
+for(const [id,metric] of [['summary','top'],['extra','batch_b']]){
+ table(id,['模型','原始','±15°','±30°','±45°'],names.map(n=>['>'+n,...[0,15,30,45].map(k=>{
+ const v=data[n][k][metric]
+ return ' style="background:linear-gradient(to right,#cbeee4 '+v+'%,white '+v+'%)">'+fmt(v)
+ })]))
+}
+function draw(){
+ const view=get('view').value
+ table('detail',['模型','首选正确','通过','4 正确','4 通过','4 → +','+ 正确','+ → 4','限数字后 4 通过'],names.map(n=>['>'+n,...['top','accepted','four','four_pass','four_plus','plus','plus_four','masked'].map(k=>'>'+fmt(data[n][view][k]))]))
+ const m=data[get('model').value][view].matrix
+ table('matrix',['真 / 预测',...labels],m.map((row,i)=>['>'+labels[i],...row.map((v,j)=>{
+ const p=v/row.reduce((a,b)=>a+b,0)
+ return ' title="'+labels[i]+' → '+labels[j]+' · '+v+' 次" style="background:rgba('+(i===j?'16,139,119':'235,122,42')+','+(v ? .14+.82*p : 0)+');color:'+(p>.65?'white':'inherit')+'">'+(v?(p*100).toFixed(1):'')
+ })]))
+}
+get('view').onchange=get('model').onchange=draw
+draw()
+</script></html>

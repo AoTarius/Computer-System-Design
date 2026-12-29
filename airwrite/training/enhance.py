@@ -70,7 +70,7 @@ def augment(z, mode):
     return z
 
 
-def fit(x,y,tr,seed,mode,epochs=EPOCHS):
+def fit(x,y,tr,seed,mode,epochs=EPOCHS, *, transform=None):
     torch.manual_seed(seed)
     # Shared scalar per sensor preserves the geometry of XYZ.
     if mode not in ('amp','time','combined'):
@@ -94,7 +94,8 @@ def fit(x,y,tr,seed,mode,epochs=EPOCHS):
         for ids in torch.randperm(len(tr)).split(16):
             b = tr[ids.numpy()]
             opt.zero_grad(set_to_none=True)
-            loss = nn.functional.cross_entropy(net(augment(z[b],"enhanced" if mode.endswith("aug") else mode)),y[b])
+            batch = transform(z[b]) if transform else augment(z[b],"enhanced" if mode.endswith("aug") else mode)
+            loss = nn.functional.cross_entropy(net(batch),y[b])
             loss.backward()
             opt.step()
     net.eval()
