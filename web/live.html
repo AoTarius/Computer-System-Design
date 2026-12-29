@@ -158,7 +158,7 @@ body.portrait{min-height:100dvh;background:radial-gradient(ellipse at center,#1c
 </aside>
 </main><footer><span>RK3568 · SH3001 · USB</span><span>驱动原始值 · 各轴自动缩放 · 最右为最新数据</span></footer>
 <script src="/motion.js"></script>
-<script src="/calculator.js"></script>
+
 <script>
 const $=id=>document.getElementById(id), colors=['#57ddc0','#7db2ff','#ffb86e']
 const names=['accel','gyro']
@@ -261,27 +261,39 @@ function stopSequence(message='已停止连续输入，算式已保留。'){
 $('continuous').onclick=()=>loop?stopSequence():prepare(true)
 window.addEventListener('resize',resizePanel)
 
-const engine=new AirCalc()
+const engine={text:'',result:''}
+let pendingCalculation=Promise.resolve()
+async function calculate(action,base=engine){
+ const id=roundId
+ const request=pendingCalculation.then(async()=>{
+  if(id!==roundId)return false
+  const next=await sharedRequest('/calculate',{action,text:base.text,done:!!base.result})
+  if(id!==roundId)return false
+  Object.assign(engine,next)
+  return true
+ })
+ pendingCalculation=request.catch(()=>{})
+ return request
+}
 const calcIntro='自动输入时，每个字符写完稍停一下。单笔和连续输入仍为 2.5 秒。画 ~ 计算。'
 let snapshot=null
 function paint(){
  const result=engine.result
  $('expr').textContent=result?engine.text+' =':engine.text?'当前算式':'等待输入'
- $('answer').textContent=result?(result.approx?'≈ ':'')+result.value:engine.text||'0'
+ $('answer').textContent=result||engine.text||'0'
  $('answer').classList.toggle('long',$('answer').textContent.length>9)
  resizePanel()
 }
-function choose(pair,el,automatic=false){
+async function choose(pair,el,automatic=false){
  if(motion&&!automatic)stopMotion()
  if(!calc||!snapshot)return
  if(loop&&mode==='ready')stopSequence()
  if(mode!=='idle'&&!automatic)return
- Object.assign(engine,snapshot)
  const symbol=glyph(pair[0])
  let accepted=true
  let message='按空格输入下一笔，点候选可改选。'
  try{
-  engine.input(symbol)
+  if(!await calculate(symbol,snapshot))return false
   if(engine.result)message='计算完成。输入数字开始新算式，退格可返回原算式。'
  }catch(e){accepted=false;message=e.message}
  for(const item of $('ranking').children)item.classList.toggle('selected',item===el)
@@ -292,13 +304,11 @@ function choose(pair,el,automatic=false){
  paint()
  return accepted
 }
-function edit(action){
+async function edit(action){
  if(!calc||mode!=='idle')return
  snapshot=null;ranking();reset(calcIntro)
  try{
-  if(action==='equals')engine.input('~')
-  else if(action==='clear')engine.clear()
-  else engine.back()
+  await calculate(action)
  }catch(e){$('msg').textContent=e.message}
  paint()
 }
@@ -433,12 +443,17 @@ function stopMotion(message='自动输入已停止，算式已保留。'){
  $('motionView').hidden=true
  reset(message)
 }
-$('adaptive').onclick=()=>{
+$('adaptive').onclick=async()=>{
  if(motion)return stopMotion()
  if(!online||!calc||mode!=='idle'||frozen)return
  roundId++
  snapshot=null;ranking()
- motion=new MotionDetector(latest,savedMotionSettings())
+ const id=roundId
+ try{
+  const config=await sharedRequest('/settings')
+  if(id!==roundId||mode!=='idle'||!online||!calc)return
+  motion=new MotionDetector(latest,config)
+ }catch(e){$('msg').textContent=e.message;return}
  mode='motion'
  $('motionView').hidden=false
  $('number').textContent='…'
@@ -476,7 +491,8 @@ async function updateMotion(rows){
  if(!motion||submitting)return
  const id=roundId
  try{
-  const events=motion.feed(rows)
+  const events=await motion.feed(rows)
+  if(id!==roundId)return
   showMotion()
   for(const event of events){
    if(event.error){$('msg').textContent=event.error;continue}
@@ -494,7 +510,8 @@ async function updateMotion(rows){
     $('number').textContent='？'
     return
    }
-   const ok=choose(first,$('ranking').firstChild,true)
+   const ok=await choose(first,$('ranking').firstChild,true)
+   if(id!==roundId)return
    if(!ok||engine.result){
     const msg=$('msg').textContent
     stopMotion(msg)
@@ -521,7 +538,13 @@ async function recognize(){
    reset(calcIntro)
    snapshot={text:engine.text,result:engine.result}
    ranking(result)
-   const ok=choose(result.top[0],$('ranking').firstChild)
+   if(result.top[0][1]<.4){
+    $('number').textContent='？'
+    $('msg').textContent='识别不确定，请点候选确认或重新书写。'
+    return
+   }
+   const ok=await choose(result.top[0],$('ranking').firstChild)
+   if(id!==roundId)return
    if(continuous&&ok&&!engine.result&&!document.hidden&&online){
     mode='ready';loop=true;deadline=performance.now()+2000
     $('phase').textContent='下一笔准备'
@@ -532,7 +555,7 @@ async function recognize(){
   }
   reset('模型得分表示十个数字间的相对偏好。按空格键再写一次。')
   ranking(result)
-  $('number').textContent=result.top[0][0]
+  $('number').textContent=result.top[0][1]>=.4?result.top[0][0]:'？'
   $('phase').textContent='识别结果'
   $('hint').textContent='模型得分 '+(100*result.top[0][1]).toFixed(1)+'%'
  }catch(e){if(id===roundId)reset('识别失败，请重试。'+e.message)}
@@ -574,7 +597,7 @@ async function poll(){
  if(!frozen){view=data.rows;render()}
  const ok=data.age<.35&&names.every(n=>data.rows.slice(-30).some(r=>r[1]===n))
  online=ok;received=performance.now();latest=data.rows.at(-1)?.[0]||0;buttons()
- if(motion&&online)updateMotion(data.rows)
+ if(motion&&online)await updateMotion(data.rows)
  $('state').textContent=!ok?'● 等待传感器':frozen?'Ⅱ 画面已暂停':'● 实时连接'
  $('state').style.color=ok&&!frozen?colors[0]:'#ffca83'
  }catch(e){online=false;buttons();$('state').textContent='● 服务已断开';$('state').style.color='#ff987e'}

@@ -64,13 +64,24 @@ function addOption(id){
   $('library').add(new Option(new Date(id).toLocaleString('zh-CN'),id),1)
 }
 store('getAllKeys').then(keys=>keys.forEach(addOption)).catch(()=>note('本地存储不可用，结束录制后请导出 JSON。',true))
-fill(savedMotionSettings())
+fill(motionSettings())
+sharedRequest('/settings').then(fill).catch(e=>note(e.message,true))
 $('reset').onclick=()=>fill(motionSettings())
-$('save').onclick=()=>{
+try {
+  const old=localStorage.getItem(motionKey)
+  if(old){
+    const previous=motionSettings(JSON.parse(old))
+    $('legacy').hidden=false
+    $('legacy').onclick=()=>{fill(previous);note('已载入旧参数，点击保存后同步。')}
+  }
+}catch{}
+$('save').onclick=async()=>{
   try{
-    localStorage.setItem(motionKey,JSON.stringify(settings()))
-    note('已保存 6 项分笔参数，计算器下次自动输入时生效。实验模型仅用于本页。')
+    $('save').disabled=true
+    await sharedRequest('/settings',settings())
+    note('已写入共享配置。网页下次自动输入、开发板下次从 Mac 启动时生效。')
   }catch(e){note(e.message,true)}
+  finally{$('save').disabled=false}
 }
 $('model').onchange=()=>{if(current)note('模型已调整，点击「用当前参数重跑」更新结果。')}
 function buttons(){
@@ -162,7 +173,7 @@ async function analyze(save=false,reason=''){
   try{
     resetAnalysis()
     $('phase').textContent='重新分段中'
-    const events=detector.feed(current.rows)
+    const events=await detector.feed(current.rows)
     await classify(events,token)
     if(save)current.original=analysis
     summarize()
@@ -337,7 +348,9 @@ async function poll(){
     if(online&&recording){
       const added=rows.filter(r=>r[0]>detector.cursor&&r[0]<=end).sort((a,b)=>a[0]-b[0])
       current.rows.push(...added)
-      const events=detector.feed(rows)
+      const token=job
+      const events=await detector.feed(rows)
+      if(token!==job)return setTimeout(poll,100)
       $('phase').className=detector.state
       $('phase').textContent={waiting:'等待书写',writing:'正在书写',returning:'自由复位',settle:'准备中'}[detector.state]
       seek(duration());stats()
@@ -348,7 +361,7 @@ async function poll(){
       const tail=rows.filter(r=>r[0]>=end-5)
       try{
         const scope=preview?.detector||new MotionDetector(tail[0][0],settings())
-        scope.feed(tail)
+        await scope.feed(tail)
         preview={rows:tail,detector:scope}
         draw()
       }catch(e){

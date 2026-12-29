@@ -1,4 +1,4 @@
-"""Streaming port of web/motion.js. All timestamps are sensor seconds."""
+"""Shared streaming detector for Mac and RK3568. All timestamps are sensor seconds."""
 from collections import deque
 from math import sqrt
 

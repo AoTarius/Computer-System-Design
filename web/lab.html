@@ -63,8 +63,8 @@ tbody tr{cursor:pointer}tbody tr:hover,tr.active{background:#203444}
 <div class="row"><h2>分笔参数</h2><button id="reset">恢复默认</button></div>
 <fieldset id="controls"></fieldset>
 <label>实验模型<select id="model"><option value="accelaug">V2 · 加速度增强</option><option value="weightedaug">V2 · 六轴增强</option><option value="baseline">V1 · 原版六轴</option></select></label>
-<button id="save">保存分笔参数到计算器</button>
-<p id="config">仅在当前浏览器生效。计算器下次开启自动输入时读取。</p>
+<button id="legacy" hidden>载入旧浏览器参数</button><button id="save">保存分笔参数到计算器</button>
+<p id="config">网页下次自动输入、开发板下次从 Mac 启动时生效。</p>
 </aside>
 <section>
 <div class="row"><h2>识别结果</h2><button class="primary" id="rerun" disabled>用当前参数重跑</button></div>

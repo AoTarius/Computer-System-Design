@@ -11,6 +11,7 @@ from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from airwrite import shared
 from airwrite.dataset import Dataset, LABELS as CALC_LABELS
 from airwrite.recognize import Recognizer
 
@@ -51,14 +52,7 @@ def read_board():
 def predict_clip(req):
     """Replay one bounded sensor window, independent of the live buffer."""
     rows = req["rows"]
-    if not isinstance(rows, list) or not 1 <= len(rows) <= 600:
-        raise ValueError("回放片段长度错误")
-    for row in rows:
-        if (not isinstance(row, list) or len(row) != 5
-                or row[1] not in ("accel", "gyro")
-                or any(type(x) not in (float, int) or not math.isfinite(x)
-                       or abs(x) > 1e12 for x in (row[0], *row[2:]))):
-            raise ValueError("六轴记录格式错误")
+    shared.check_rows(rows, 600)
     return models[req["variant"]].predict(rows, float(req["start"]),
                                           float(req["seconds"]), segmented=True)
 
@@ -68,25 +62,34 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def do_POST(self):
-        if (self.path not in ("/dataset", "/replay") or self.headers.get("Host") != "127.0.0.1:8765"
+        if (self.path not in ("/dataset", "/replay", "/settings", "/motion", "/calculate") or self.headers.get("Host") != "127.0.0.1:8765"
                 or self.headers.get("Origin") != "http://127.0.0.1:8765"
                 or self.headers.get("Content-Type") != "application/json"):
             return self.send_error(403)
         try:
             size = int(self.headers.get("Content-Length", 0))
-            if not 0 < size <= (65536 if self.path == "/replay" else 1024):
+            if not 0 < size <= {"/motion": 1048576, "/replay": 65536}.get(self.path, 1024):
                 raise ValueError("请求长度错误")
             req = json.loads(self.rfile.read(size))
-            with lock:
-                rows = list(samples)
-            if self.path == "/replay":
+            if not isinstance(req, dict):
+                raise ValueError("请求格式错误")
+            if self.path == "/dataset":
+                with lock:
+                    rows = list(samples)
+            if self.path == "/settings":
+                result = shared.save(req)
+            elif self.path == "/motion":
+                result = shared.motion(req)
+            elif self.path == "/calculate":
+                result = shared.calculate(req)
+            elif self.path == "/replay":
                 result = predict_clip(req)
             elif req["action"] == "predict":
                 calculator = req.get("calculator") is True
                 variant = req.get("variant", "accelaug") if calculator else "accelaug"
                 model = models[variant]
                 result = model.predict(rows, float(req["start"]), req["seconds"],
-                                       digits_only=not calculator,
+                                       digits_only=not calculator, reject_symbols=True,
                                        segmented=calculator and req.get("segmented") is True)
                 result["variant"] = variant
             else:
@@ -108,7 +111,10 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/lab":
             body = (ROOT / "web/lab.html").read_bytes()
             mime = "text/html"
-        elif self.path in ("/calculator.js", "/motion.js", "/lab.js"):
+        elif self.path == "/settings":
+            body = json.dumps(shared.settings()).encode()
+            mime = "application/json"
+        elif self.path in ("/motion.js", "/lab.js"):
             body = (ROOT / "web" / self.path[1:]).read_bytes()
             mime = "application/javascript"
         elif self.path == "/samples":
@@ -129,6 +135,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    shared.check_models()
     models = {
         "baseline": Recognizer(ROOT / "artifacts/cnn_cv15/full", CALC_LABELS),
         "accelaug": Recognizer(ROOT / "artifacts/cnn_v2/accelaug/full", CALC_LABELS),

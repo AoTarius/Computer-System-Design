@@ -4,12 +4,14 @@
 
 ## 环境和测试
 
-本机已有 caq 环境。新环境先运行 `conda create -n caq python=3.11 pip -y`，再激活并安装 [Mac 依赖](../requirements.txt)。本机的双击脚本使用 `$HOME/miniconda3/envs/caq/bin/python`。其他安装位置可直接运行 `python -m airwrite.live`。计算器测试和回放还需要 Node.js。
+本机已有 caq 环境。新环境先运行 `conda create -n caq python=3.11 pip -y`，再激活并安装 [Mac 依赖](../requirements.txt)。本机的双击脚本使用 `$HOME/miniconda3/envs/caq/bin/python`。其他安装位置可直接运行 `python -m airwrite.live`。网页接口测试使用 Node.js 18 或更新版本。
 
 ```sh
 conda activate caq
 python -m pip install -r requirements.txt
 python -m unittest -v
+python -m unittest discover -s board/app
+node tests/test_motion.js
 node tests/test_calculator.js
 python -m tests.test_calc_replay
 python -m tests.test_calc_replay artifacts/cnn_v2/weightedaug/full
@@ -51,3 +53,18 @@ python -m airwrite.analysis.compare_v2
 ```
 
 V2 默认比较五组随机种子的分层五折结果，前四项对照实验仅跑一组。训练使用 A 组。B 组仅供回放和模型选择。输出见 [V2 目录](../artifacts/cnn_v2/)。
+
+## 两端同步与复测
+
+Mac 的 `airwrite/shared.py` 将网页请求交给 `board/app/motion.py` 和 `board/app/calculator.py`。实验台可临时预览不同参数，点保存后原子替换 `board/app/settings.json`。重新开启网页自动输入会读取该文件。板端使用 Mac 启动脚本部署时的快照，单独在板端重启不会拉取 Mac 文件。
+
+模型清单 `board/app/model.sha256` 固定默认 V2 ONNX、对应 RKNN 和两份元数据。Mac 网页服务启动时核对四个文件，板端部署前检查模型，部署后逐个比对板端应用、参数和模型。仅有板端文件的机器也能部署。换模型时，先用同一份 ONNX 转换，按[板端验证流程](../board/README.md)复测并更新板端模型和元数据。确认一致后再从仓库根目录更新清单。
+
+```sh
+cmp artifacts/cnn_v2/accelaug/full/meta.json board/app/meta.json
+cmp artifacts/cnn_v2/accelaug/full/airwrite.onnx artifacts/rknn/build/airwrite.onnx
+cmp board/app/airwrite.rknn artifacts/rknn/build/airwrite.rknn
+shasum -a 256 artifacts/cnn_v2/accelaug/full/{airwrite.onnx,meta.json} board/app/{airwrite.rknn,meta.json} > board/app/model.sha256
+```
+
+复测连续输入时，用实验台的 V2 加速度增强模型重跑一份录制并导出 JSON。停止网页服务，部署并停止板端应用后，将同一份 JSON 上传至板端临时目录，按[板端回放说明](../board/app/README.md)运行。比较每个 window 的起点和时长、首选类别与最终算式。RKNN 和 ONNX 的浮点得分可能略有差异。

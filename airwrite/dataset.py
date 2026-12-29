@@ -5,6 +5,8 @@ import threading
 from datetime import datetime
 from uuid import uuid4
 
+from airwrite.features import window
+
 SYMBOLS = ("plus", "minus", "multiply", "divide", "confirm")
 LABELS = tuple("0123456789") + SYMBOLS
 SESSIONS = {p + "_" + s for p in ("caq", "lrb", "shz") for s in ("a", "b")}
@@ -53,16 +55,3 @@ class Dataset:
             return dict(counts={d: len(list((folder / d).glob("*.csv"))) for d in LABELS},
                         last=history[-1].name if history else "",
                         digit=history[-1].parent.name if history else "")
-
-def window(rows, start, seconds, *, segmented=False):
-    valid = .5 <= seconds <= 6.6 if segmented else seconds in (2, 2.5, 3, 4)
-    if not valid or not math.isfinite(start):
-        raise ValueError("时长或时间戳无效")
-    frames = sorted(r for r in rows if start <= r[0] < start + seconds)
-    for name in ("accel", "gyro"):
-        ts = [r[0] for r in frames if r[1] == name]
-        if (len(ts) < 24 * seconds or ts[0] - start > .1 or
-                start + seconds - ts[-1] > .1 or
-                any(not 0 < b - a < .12 for a, b in zip(ts, ts[1:]))):
-            raise ValueError("采样不完整，请重新书写")
-    return frames

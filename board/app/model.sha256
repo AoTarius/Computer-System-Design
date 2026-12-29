@@ -1,0 +1,4 @@
+a1fef6d23933841f2b2b9885bdc11c844433089a61fedb280f15797d0fa1237c  artifacts/cnn_v2/accelaug/full/airwrite.onnx
+9cff416b602047d8e4d9454517ee5c1c1ff0b813d42263ece919780d129e8ce1  artifacts/cnn_v2/accelaug/full/meta.json
+3571f60df397f76bbf737a7fda9b7f3987c6002ee05df362cee5a9c16acee485  board/app/airwrite.rknn
+9cff416b602047d8e4d9454517ee5c1c1ff0b813d42263ece919780d129e8ce1  board/app/meta.json

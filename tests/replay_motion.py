@@ -1,9 +1,8 @@
 """Replay individual clips with synthetic stationary margins through the browser detector."""
 import csv
-import json
+from airwrite import shared
 from collections import Counter
 from pathlib import Path
-import subprocess
 from airwrite.dataset import LABELS
 from airwrite.recognize import Recognizer
 
@@ -22,12 +21,9 @@ def padded(path):
 if __name__ == '__main__':
     paths = sorted(Path('data/real').glob('caq_[ab]/*/*.csv'))
     clips = [padded(p) for p in paths]
-    script = """
-    const {MotionDetector}=require('./web/motion.js')
-    const clips=JSON.parse(require('fs').readFileSync(0,'utf8'))
-    console.log(JSON.stringify(clips.map(rows=>new MotionDetector(-.97).feed(rows))))
-    """
-    results = json.loads(subprocess.check_output(['node','-e',script],text=True,input=json.dumps(clips)))
+    config = shared.settings()
+    results = [shared.motion(dict(rows=rows, start=rows[0][0], config=config))['events']
+               for rows in clips]
     model = Recognizer(Path('artifacts/cnn_v2/accelaug/full'), LABELS)
     stats = Counter()
     for path,rows,events in zip(paths,clips,results):

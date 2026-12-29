@@ -13,7 +13,7 @@ import threading
 import time
 
 import numpy as np
-from features import preprocess
+from features import candidates, model_input
 from session import Session
 from keys import Keypad, board_keys
 
@@ -27,7 +27,8 @@ stopping = threading.Event()
 
 
 class Model:
-    def __init__(self):
+    def __init__(self, replay=False):
+        self.replay = replay
         from rknnlite.api import RKNNLite
         meta = json.loads((MODEL_DIR / 'meta.json').read_text())
         self.labels = meta['labels']
@@ -40,29 +41,21 @@ class Model:
 
     def predict(self, detector, window, digits=True):
         start, end = window
-        rows = [(round(r[0]-start,6), *r[1:]) for r in detector.rows if start <= r[0] < end]
-        for name in ('accel','gyro'):
-            ts = [r[0] for r in rows if r[1] == name]
-            if len(ts) < 24*(end-start) or ts[0] > .1 or end-start-ts[-1] > .1:
-                return [], 0
-        x = preprocess(rows)
-        spread = x.std(axis=-1)
-        if spread[:3].max() < 250 and spread[3:].max() < 25:
+        if self.replay:
+            print("window", start, end-start)
+        try:
+            x = model_input(detector.rows, start, end-start, self.mean, self.std, segmented=True)
+        except ValueError:
             return [], 0
-        nhwc = np.ascontiguousarray(((x-self.mean)/self.std).transpose(1,2,0)[None])
+        if x is None:
+            return [], 0
+        nhwc = np.ascontiguousarray(x.transpose(1,2,0)[None])
         t = time.perf_counter()
         out = self.net.inference(inputs=[nhwc], data_format='nhwc')
         elapsed = (time.perf_counter()-t)*1000
         if not out or out[0].size != len(self.labels) or not np.isfinite(out[0]).all():
             raise RuntimeError('Invalid RKNN result')
-        scores = out[0].flatten().astype(np.float32)
-        if digits:
-            if np.argmax(scores) >= 10:
-                return [], round(elapsed,2)
-            scores = scores[:10]
-        scores = np.exp(scores-scores.max())
-        scores /= scores.sum()
-        return [[self.labels[i],round(float(scores[i]),4)] for i in np.argsort(-scores)[:3]], round(elapsed,2)
+        return candidates(out[0], self.labels, digits, reject_symbols=True), round(elapsed, 2)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -141,7 +134,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--replay',type=Path)
     args = parser.parse_args()
-    model = Model()
+    model = Model(replay=bool(args.replay))
     try:
         if args.replay:
             record = json.loads(args.replay.read_text())

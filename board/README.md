@@ -2,7 +2,7 @@
 
 ## 板端独立应用
 
-[竖屏计算器和数字识别](app/README.md) 位于 `board/app/`。Mac 上双击 [启动](app/start.command) 或 [停止](app/stop.command)。开发板上的项目路径为 `/userdata/A15/projects/caq/aiwrite`。其中 `app/` 存放计算器，`tools/` 存放采集脚本，`models/v2_accel_rknn/` 存放共享模型及验证工具，`data/` 存放采集数据。下方的采集脚本供 Mac 网页版使用，和独立应用共用传感器，请分开运行。
+[竖屏计算器和数字识别](app/README.md) 位于 `board/app/`。Mac 上在项目根目录双击 [启动](../start.command) 或 [停止](../stop.command)。开发板上的项目路径为 `/userdata/A15/projects/caq/aiwrite`。其中 `app/` 存放计算器，`tools/` 存放采集脚本，`models/v2_accel_rknn/` 存放共享模型及验证工具，`data/` 存放采集数据。下方的采集脚本供 Mac 网页版使用，和独立应用共用传感器，请分开运行。
 
 ## 网页版六轴采集
 
