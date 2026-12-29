@@ -1,6 +1,6 @@
 # RK3568 脚本速查
 
-在 Mac 上双击 `.command` 文件即可运行，首次连接先用 01。板端工作区为 `/userdata/A15`，个人文件放在 `projects/lrb`、`projects/caq` 或 `projects/shz`。
+在 Mac 上双击 `.command` 文件即可运行，首次连接先看[上手指南](../docs/board-setup.md)，再用 01。板端工作区为 `/userdata/A15`，个人文件放在 `projects/lrb`、`projects/caq` 或 `projects/shz`。
 
 | 脚本 | 用途 |
 | --- | --- |

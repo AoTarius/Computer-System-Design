@@ -1,6 +1,6 @@
 # 开发与复现实验
 
-以下命令均从 `caq/` 执行。Python 脚本已按包组织，请使用 `python -m`。例如原来的 `python train.py --demo` 现在是 `python -m airwrite.training.train --demo`。
+以下命令均从项目根目录执行。Python 脚本已按包组织，请使用 `python -m`。例如原来的 `python train.py --demo` 现在是 `python -m airwrite.training.train --demo`。
 
 ## 环境和测试
 
@@ -27,7 +27,7 @@ python -m airwrite.predict "$(find data/real/caq_b/2 -name '*.csv' | head -1)" -
 
 ## 重现实验
 
-以下命令会更新对应输出目录，保留旧结果时先备份。模拟实验只验证流程。真实数据的通用训练入口 `python -m airwrite.training.train --val 批次名` 要求验证批次和其余训练数据各自包含全部目标类别，加入 `--symbols` 为十五类。当前 caq_b 仅含数字 2，应使用下列交叉验证与单类诊断流程。
+以下命令会更新对应输出目录，保留旧结果时先备份。模拟实验只验证流程。真实数据的通用训练入口 `python -m airwrite.training.train --val 批次名` 要求验证批次和其余训练数据各自包含全部目标类别，加入 `--symbols` 为十五类。当前 caq_b 仅含数字 2 和 3，应使用下列交叉验证与单类诊断流程。
 
 ```sh
 python -m airwrite.training.train --demo

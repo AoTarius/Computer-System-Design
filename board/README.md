@@ -1,11 +1,11 @@
 # RK3568 采集与部署
 
-Mac 命令从 `caq/` 执行。板端使用 Buildroot 自带的 Python 3。已装好采集程序时无需重复上传。以下上传会替换目标目录中的同名脚本。
+Mac 命令从项目根目录执行。板端使用 Buildroot 自带的 Python 3。已装好采集程序时无需重复上传。以下上传会替换目标目录中的同名脚本。
 
 ```sh
 ./scripts/01-check.command
-../.tools/adb shell mkdir -p /userdata/A15/projects/caq/airwrite
-../.tools/adb push board/collect.py /userdata/A15/projects/caq/airwrite/imu_live.py
+./.tools/adb shell mkdir -p /userdata/A15/projects/caq/airwrite
+./.tools/adb push board/collect.py /userdata/A15/projects/caq/airwrite/imu_live.py
 ```
 
 [collect.py](collect.py) 在板端以 imu_live.py 命名。Mac 服务会自动通过 ADB 启动它的 `--live` 模式。若出现设备找不到，检查板端 `/proc/bus/input/devices` 中的 gsensor 和 gyro。
@@ -24,7 +24,7 @@ exit
 
 ```sh
 mkdir -p data/real
-../.tools/adb pull /userdata/A15/projects/caq/airwrite/data/real/caq_trial data/real/
+./.tools/adb pull /userdata/A15/projects/caq/airwrite/data/real/caq_trial data/real/
 ```
 
 ## 板端复测
@@ -50,36 +50,37 @@ python3 verify.py airwrite.rknn samples reference.json
 
 课程参考《环境配置与AI例程测试》幻灯片 13、15、24，《ATK-DLRK3568_AI例程测试手册》PDF 第 18–20、24–25 页，《模型转换和部署》PDF 第 13–17 页。转换端使用 Linux x86_64 的 Toolkit2，板端使用 aarch64 的 Lite2。
 
-本机保留了已停止的 Docker 容器 `caq-rknn150`。它只挂载 `artifacts/rknn/build` 到 /work。启动 Docker Desktop 后从 caq 目录重新构建时运行下列命令，输出会覆盖 build 中上次转换的同名文件，不改变已部署版本。
+本机已保存转换镜像 `airwrite-rknn:1.5.0`。启动 Docker Desktop 后在项目根目录执行以下命令。每次按当前目录挂载，输出会覆盖 build 中的同名文件，不改变已部署版本。旧容器 `caq-rknn150` 仍绑定迁移前的目录，请勿直接启动。
 
 ```sh
+mkdir -p artifacts/rknn/build
 cp board/convert.py artifacts/cnn_v2/accelaug/full/airwrite.onnx artifacts/cnn_v2/accelaug/full/meta.json artifacts/rknn/build/
-docker start caq-rknn150
-docker exec -e OMP_NUM_THREADS=2 caq-rknn150 python convert.py airwrite.onnx
-docker stop caq-rknn150
+docker run --rm --platform linux/amd64 --network none -v "$PWD/artifacts/rknn/build:/work" -w /work -e OMP_NUM_THREADS=2 airwrite-rknn:1.5.0 python convert.py airwrite.onnx
 ```
 
-若要重建转换环境，先在 caq 目录运行以下命令。此方案用 Debian x86_64 容器替代课程 Ubuntu 虚拟机，仅安装 ONNX 路径所需依赖，使用无窗口 OpenCV，省略 TensorFlow 和 PyTorch。转换工具来自课程原始压缩包，保留其版本。其他模型框架需另装对应依赖。
+若要重建转换环境，先在项目根目录运行以下命令。此方案用 Debian x86_64 容器替代课程 Ubuntu 虚拟机，仅安装 ONNX 路径所需依赖，使用无窗口 OpenCV，省略 TensorFlow 和 PyTorch。转换工具来自课程原始压缩包，保留其版本。其他模型框架需另装对应依赖。
 
 ```sh
 mkdir -p artifacts/rknn/build
 course="$HOME/AoTarius/Works/计算机系统课设/01、AI例程/03、软件及驱动"
 unzip -j "$course/rknn-toolkit2-1.5.0.zip" '*/packages/rknn_toolkit2*cp38*whl' '*/doc/requirements_cp38*' -d artifacts/rknn/build
-docker run -d --platform linux/amd64 --name caq-rknn150 -v "$PWD/artifacts/rknn/build:/work" -w /work python:3.8-slim-bookworm sleep infinity
-docker exec caq-rknn150 sh -ec '
+docker run -d --platform linux/amd64 --name airwrite-builder -v "$PWD/artifacts/rknn/build:/work" -w /work python:3.8-slim-bookworm sleep infinity
+docker exec airwrite-builder sh -ec '
 sed -i "s|http://deb.debian.org|https://deb.debian.org|g" /etc/apt/sources.list.d/debian.sources
 apt-get update -qq
 apt-get install -y --no-install-recommends libgomp1
 grep -vE "^(torch|tensorflow)" requirements_cp38-1.5.0.txt | sed s/opencv-python/opencv-python-headless/ >/tmp/deps
 pip install --only-binary=:all: -r /tmp/deps
 pip install --no-deps *.whl'
+docker stop airwrite-builder
+docker commit airwrite-builder airwrite-rknn:1.5.0
 ```
 
 输入 ONNX 为 opset 12、NCHW [1,6,1,100]。按 meta.json 对六轴缩放后，模型内部取前三轴并执行单样本归一化。板端按 NHWC [1,1,100,6] 传入 float32，模型转换未启用 INT8 量化。此次 RKNN 的 SHA-256 为 `3571f60df397f76bbf737a7fda9b7f3987c6002ee05df362cee5a9c16acee485`。
 
 ## 重新打包与部署
 
-以下命令使用 caq Python 环境。从 caq 目录执行，板端按时间新建目录。模型、样本、参考输出与日志在 Git 忽略目录，备份时需包含 data 和 artifacts。只需单笔推理时可仅复制 airwrite.rknn、meta.json、features.py 和 predict.py，再提供一份 CSV。
+以下命令使用 caq Python 环境。从项目根目录执行，板端按时间新建目录。模型、样本、参考输出与日志在 Git 忽略目录，备份时需包含 data 和 artifacts。只需单笔推理时可仅复制 airwrite.rknn、meta.json、features.py 和 predict.py，再提供一份 CSV。
 
 ```sh
 set -e
@@ -92,7 +93,7 @@ cp "$(find data/real/caq_b/3 -name '*.csv' | sort | head -1)" "$out/three.csv"
 ./scripts/01-check.command
 serial="${RK_SERIAL:-08d0d7182628e629}"
 dest=/userdata/A15/projects/caq/airwrite/v2_accel_$(date +%Y%m%d_%H%M%S)
-../.tools/adb -s "$serial" shell "mkdir $dest"
-../.tools/adb -s "$serial" push "$out/." "$dest/"
-../.tools/adb -s "$serial" shell "cd $dest && mkdir samples && python3 -m tarfile -e samples.tgz samples && python3 verify.py airwrite.rknn samples reference.json"
+./.tools/adb -s "$serial" shell "mkdir $dest"
+./.tools/adb -s "$serial" push "$out/." "$dest/"
+./.tools/adb -s "$serial" shell "cd $dest && mkdir samples && python3 -m tarfile -e samples.tgz samples && python3 verify.py airwrite.rknn samples reference.json"
 ```

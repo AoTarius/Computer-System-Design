@@ -1,6 +1,10 @@
 # AirWrite · 六轴手写与空中计算器
 
-RK3568 上的 SH3001 采集六轴信号，Mac 通过 USB 读取数据并用 ONNX Runtime 推理。网页支持数字识别、数据采集、空中计算器和 720 × 1280 竖屏预览。V2 加速度增强模型已通过 [板端 NPU 样本回放](board/README.md#板端复测)。网页仍在 Mac 推理，独立板端计算器已部署，使用 RK3568 NPU 推理。
+AirWrite 使用正点原子 ATK-DLRK3568 和 SH3001 六轴传感器识别空中手写。板端版用 NPU 推理并在竖屏显示计算器，网页版用 Mac 的 ONNX Runtime 推理，支持采集、调试和录制回放。
+
+## 首次连接
+
+给开发板供电，用数据线连接 OTG 口与 Mac，双击 [检查连接](scripts/01-check.command)。首次配置 ADB、打开终端或传文件请看 [RK3568 课设上手指南](docs/board-setup.md)。本文中的命令从仓库根目录执行。
 
 ## 板端竖屏计算器
 
@@ -15,7 +19,7 @@ RK3568 上的 SH3001 采集六轴信号，Mac 通过 USB 读取数据并用 ONNX
 
 本机使用 Conda 环境 `caq`。换 Mac 时请先看[运行与开发说明](docs/development.md)。板端脚本缺失时参见[开发板说明](board/README.md)。
 
-## 自动输入
+## 网页自动输入
 
 在空中计算器点击「自动输入」，自然握持开发板，看到「等待书写」后开始。每个数字或运算符写完稍停约半秒。绿色表示书写，橙色表示复位。趁橙色亮起时移到下一笔起点，看到「等待书写」再写。画 `~` 计算并停止。按 Esc、空格或停止按钮可退出，点候选可暂停并纠错。桌面端曲线显示最近 5 秒的运动强度和记录区间。竖屏预览使用相同的停顿检测。
 
@@ -66,6 +70,8 @@ RK3568 上的 SH3001 采集六轴信号，Mac 通过 USB 读取数据并用 ONNX
 **本地备份时请包含 data 和 artifacts。** 这两个目录被 Git 忽略。运行时每个模型需要同目录的 `airwrite.onnx` 和 `meta.json`。
 
 ## 实验报告
+
+- [板端 NPU 一致性验证](board/README.md#板端复测)
 
 - [V2 对比](artifacts/cnn_v2/report.md) · [B 组逐条预测](artifacts/cnn_v2/replay.csv) · [数字 2 跨批次诊断](artifacts/digit2_check/index.html)
 - [十五类波形](artifacts/analysis15/index.html) · [十五分类交叉验证](artifacts/cnn_cv15/index.html)

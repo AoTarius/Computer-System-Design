@@ -1,7 +1,7 @@
 #!/bin/zsh
 set -eu
 cd "${0:A:h}"
-adb_bin="$PWD/../../.tools/adb"
+adb_bin="$PWD/../.tools/adb"
 if [[ ! -x "$adb_bin" ]]; then adb_bin=$(command -v adb); fi
 serial="${RK_SERIAL:-08d0d7182628e629}"
 target=/userdata/A15/projects/caq/aiwrite

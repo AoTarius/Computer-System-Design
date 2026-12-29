@@ -16,7 +16,7 @@ from airwrite.recognize import Recognizer
 
 ROOT = Path(__file__).resolve().parents[1]
 dataset = Dataset(ROOT / "data")
-ADB = ROOT.parent / ".tools/adb"
+ADB = ROOT / ".tools/adb"
 SERIAL = os.getenv("RK_SERIAL", "08d0d7182628e629")
 samples = deque(maxlen=1500)
 lock = threading.Lock()

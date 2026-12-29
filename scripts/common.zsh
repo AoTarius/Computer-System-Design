@@ -1,6 +1,6 @@
 # 由同目录的 .command 脚本加载。优先使用项目自带的 Google ADB。
 set -eu
-root="${0:A:h:h:h}"
+root="${0:A:h:h}"
 adb_bin="$root/.tools/adb"
 if [[ ! -x "$adb_bin" ]]; then
   adb_bin=$(command -v adb || true)
