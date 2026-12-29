@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AirWrite · 调试实验台</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--mint:#65e5cb;--amber:#ffba76;--line:#2b394b;--dim:#a6b8cb;--bg:#101b29}
+body{background:#0a111b;color:#ebf1fa;font:14px/1.5 system-ui;margin:auto;padding:20px 3%;max-width:1680px}
+header,.row,nav,.legend,.transport{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,.row{justify-content:space-between}
+header{padding-bottom:18px;border-bottom:1px solid var(--line)}
+h1,h2,p{margin:0}h1{font-size:21px}h1 span{font-weight:400;color:var(--dim);font-size:17px;margin-left:12px}h2{font-size:16px}
+a,.mint{color:var(--mint)}a{text-decoration:none}small,.muted,label{color:var(--dim);font-size:13px}
+button,select,input{font:inherit;color:inherit;background:#182638;border:1px solid #384b61;border-radius:7px;padding:9px 13px;min-width:0}
+button,select,input[type=range]{cursor:pointer}
+button:hover:not(:disabled){border-color:var(--mint)}
+button.primary{background:var(--mint);border-color:transparent;color:#09221e;font-weight:650}
+button.stop{background:var(--amber);color:#21170b}
+button:disabled,select:disabled{opacity:.45;cursor:default}
+input[type=range]{width:100%;padding:0;accent-color:var(--mint);margin:7px 0}
+input[type=text]{color:white;width:165px;font:16px monospace}
+main{display:grid;grid-template-columns:minmax(0,1fr) 305px;gap:16px;margin:18px 0}
+section,aside{background:var(--bg);border:1px solid var(--line);border-radius:13px;padding:18px;min-width:0}
+aside{grid-column:2;grid-row:1/3;align-self:start}
+#controls{margin:10px 0 16px;padding:0;border:0}
+#controls label{display:block;padding:10px 0 4px;border-bottom:1px solid #223043}
+output,time,td,.stat strong,#phase{font:14px ui-monospace,monospace;font-variant-numeric:tabular-nums}
+output{color:#eff6ff}
+#chart{height:260px;width:100%;display:block;background:#0b1420;border-radius:7px;margin:14px 0 8px;cursor:crosshair}
+.legend{font-size:12px;color:var(--dim)}
+.amber{color:var(--amber)}.transport input{flex:1}
+#phase{font-size:16px;color:var(--mint)}#phase.returning{color:var(--amber)}
+#notice{margin-top:12px;color:var(--dim);min-height:22px}
+#notice.warn{color:var(--amber)}
+.stats{display:grid;grid-template-columns:2fr repeat(3,1fr);gap:12px;margin:18px 0 12px}
+.stat strong{display:block;font-size:20px;margin-top:4px;overflow-wrap:anywhere}
+table{width:100%;text-align:left;border-collapse:collapse;white-space:nowrap}
+th,td{padding:10px 9px;border-bottom:1px solid var(--line)}
+th{font-weight:500;color:var(--dim);font-size:12px}
+tbody tr{cursor:pointer}tbody tr:hover,tr.active{background:#203444}
+.scroll{overflow:auto;max-height:360px}
+#library{max-width:290px}#model{width:100%;margin:8px 0 0}
+#save{width:100%;margin:12px 0}
+#base{padding:9px 0;color:var(--dim);overflow-wrap:anywhere}
+#base button{padding:4px 8px;margin-left:8px}
+#config{margin-top:8px;color:var(--dim)}
+#record{min-width:106px}
+#target{text-align:center}
+@media(max-width:980px){main{grid-template-columns:minmax(0,1fr)}aside{grid-column:auto;grid-row:auto}#controls{display:grid;grid-template-columns:1fr 1fr;gap:0 20px}}
+@media(max-width:620px){body{padding:14px}section,aside{padding:12px}.stats{grid-template-columns:1fr 1fr}#chart{height:214px}.transport{gap:6px}#library{max-width:220px}}
+</style>
+<header><h1>AirWrite<span>调试实验台</span></h1><nav><span id="connection">连接中</span><a href="/#calculator">返回计算器 ↗</a></nav></header>
+<main>
+<section>
+<div class="row"><nav><label>目标算式 <input id="target" type="text" maxlength="65" placeholder="12+35~" autocomplete="off"></label><button class="primary" id="record" disabled>开始录制</button></nav>
+<select id="library" aria-label="历史录制"><option value="">实时预览</option></select></div>
+<div class="row" style="margin-top:16px"><strong id="phase">实时预览</strong><div class="legend"><span class="mint">■ 书写</span><span class="amber">■ 复位</span>虚线 · 起笔阈值</div></div>
+<canvas id="chart" aria-label="运动强度、加速度与角速度时间轴"></canvas>
+<div class="transport"><button id="play" disabled>播放</button><time id="clock">0.00 s</time><input aria-label="回放进度" id="progress" type="range" min="0" max="1" step=".01" value="0" disabled><button id="export" disabled>导出 JSON</button></div>
+<p id="notice" role="status">目标可留空。点击录制后按自动输入的方式书写，最后停半秒再结束。</p>
+</section>
+<aside>
+<div class="row"><h2>分笔参数</h2><button id="reset">恢复默认</button></div>
+<fieldset id="controls"></fieldset>
+<label>实验模型<select id="model"><option value="accelaug">V2 · 加速度增强</option><option value="weightedaug">V2 · 六轴增强</option><option value="baseline">V1 · 原版六轴</option></select></label>
+<button id="save">保存分笔参数到计算器</button>
+<p id="config">仅在当前浏览器生效。计算器下次开启自动输入时读取。</p>
+</aside>
+<section>
+<div class="row"><h2>识别结果</h2><button class="primary" id="rerun" disabled>用当前参数重跑</button></div>
+<div class="stats">
+<div class="stat"><small>识别序列</small><strong class="mint" id="sequence">—</strong></div>
+<div class="stat"><small>录制时长</small><strong id="elapsed">—</strong></div>
+<div class="stat"><small>字符准确率</small><strong id="accuracy">—</strong></div>
+<div class="stat"><small>平均推理</small><strong id="mean">—</strong></div>
+</div>
+<div id="base"></div>
+<div class="scroll"><table><thead><tr><th>笔次</th><th>模型窗口 / s</th><th>首选</th><th>得分</th><th>其他候选</th><th>推理耗时</th></tr></thead><tbody id="results"></tbody></table></div>
+<p class="muted" style="margin-top:12px">点击笔次定位输入窗口。准确率按目标与首选序列的编辑距离计算，漏写、多写和写错均计入。录制仅存在当前浏览器，不写入训练集。</p>
+</section>
+</main>
+<script src="/motion.js"></script><script src="/lab.js"></script>
+</html>

@@ -1,5 +1,6 @@
 """USB scope. Run in the caq environment on macOS."""
 import json
+import math
 import os
 import subprocess
 import time
@@ -47,23 +48,40 @@ def read_board():
         closing.wait(2)
 
 
+def predict_clip(req):
+    """Replay one bounded sensor window, independent of the live buffer."""
+    rows = req["rows"]
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 600:
+        raise ValueError("回放片段长度错误")
+    for row in rows:
+        if (not isinstance(row, list) or len(row) != 5
+                or row[1] not in ("accel", "gyro")
+                or any(type(x) not in (float, int) or not math.isfinite(x)
+                       or abs(x) > 1e12 for x in (row[0], *row[2:]))):
+            raise ValueError("六轴记录格式错误")
+    return models[req["variant"]].predict(rows, float(req["start"]),
+                                          float(req["seconds"]), segmented=True)
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
     def do_POST(self):
-        if (self.path != "/dataset" or self.headers.get("Host") != "127.0.0.1:8765"
+        if (self.path not in ("/dataset", "/replay") or self.headers.get("Host") != "127.0.0.1:8765"
                 or self.headers.get("Origin") != "http://127.0.0.1:8765"
                 or self.headers.get("Content-Type") != "application/json"):
             return self.send_error(403)
         try:
             size = int(self.headers.get("Content-Length", 0))
-            if not 0 < size <= 1024:
+            if not 0 < size <= (65536 if self.path == "/replay" else 1024):
                 raise ValueError("请求长度错误")
             req = json.loads(self.rfile.read(size))
             with lock:
                 rows = list(samples)
-            if req["action"] == "predict":
+            if self.path == "/replay":
+                result = predict_clip(req)
+            elif req["action"] == "predict":
                 calculator = req.get("calculator") is True
                 variant = req.get("variant", "accelaug") if calculator else "accelaug"
                 model = models[variant]
@@ -73,7 +91,7 @@ class Handler(BaseHTTPRequestHandler):
                 result["variant"] = variant
             else:
                 result = dataset.update(req, rows)
-        except (KeyError, ValueError, TypeError, OSError) as exc:
+        except (KeyError, ValueError, TypeError, OverflowError, OSError) as exc:
             result = {"error": str(exc)}
         body = json.dumps(result).encode()
         self.send_response(200)
@@ -87,7 +105,10 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/":
             body = (ROOT / "web/live.html").read_bytes()
             mime = "text/html"
-        elif self.path in ("/calculator.js", "/motion.js"):
+        elif self.path == "/lab":
+            body = (ROOT / "web/lab.html").read_bytes()
+            mime = "text/html"
+        elif self.path in ("/calculator.js", "/motion.js", "/lab.js"):
             body = (ROOT / "web" / self.path[1:]).read_bytes()
             mime = "application/javascript"
         elif self.path == "/samples":

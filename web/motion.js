@@ -1,18 +1,40 @@
+// Values use board seconds. UI controls display the four intervals in ms.
+const motionFields = {
+  startLevel: ['起笔阈值', 2.8, 2, 5, .1],
+  stopLevel: ['收笔阈值下限', 1.65, .7, 2.6, .05],
+  pause: ['收笔停顿', .32, .22, .8, .01],
+  guard: ['复位保护', .20, .10, .50, .01],
+  returnPause: ['复位结束停顿', .18, .10, .45, .01],
+  skipAfter: ['无复位等待', .70, .35, 1.6, .05],
+}
+const motionKey='airwrite.motion.v1'
+function motionSettings(values={}) {
+  const config={}
+  for(const [key,[,initial,min,max]] of Object.entries(motionFields)){
+    const n=values[key] ?? initial
+    if(!Number.isFinite(n)||n<min||n>max)throw Error('参数超出范围')
+    config[key]=n
+  }
+  if(config.startLevel<=config.stopLevel)throw Error('起笔阈值需高于收笔阈值下限')
+  if(config.skipAfter<config.guard)throw Error('无复位等待不能短于复位保护')
+  return config
+}
+function savedMotionSettings(){
+  try{return motionSettings(JSON.parse(localStorage.getItem(motionKey)||'{}'))}
+  catch{return motionSettings()}
+}
+
 // Use board timestamps, not browser polling intervals. Each sensor runs at ~30 Hz.
 class MotionDetector {
-  constructor(after) {
+  constructor(after, settings={}, keepHistory=false) {
+    Object.assign(this,motionSettings(settings))
+    this.keepHistory=keepHistory
     this.cursor = after
     this.streams = {accel: [], gyro: []}
     this.state = 'settle'
-    this.pause = .32
-    this.guard = .20
-    this.returnPause = .18
-    this.skipAfter = .70
     this.earliest = after
     this.returnStart = null
     this.moved = false
-    this.startLevel = 2.8
-    this.stopLevel = 1.65
     this.burst = null
     this.levels = []
     this.history = []
@@ -48,9 +70,9 @@ class MotionDetector {
       this.last = t
       const power = Math.max(this.strength(accel,250),this.strength(gyro,25))
       const event = this.step(t,power)
-      if (event) events.push(event)
+      if (event) events.push({...event,detectedAt:t})
       this.history.push([t,power,this.state])
-      while (this.history[0][0]<t-5) this.history.shift()
+      while (!this.keepHistory && this.history[0][0]<t-5) this.history.shift()
     }
     this.cursor = Math.max(this.cursor,end)
     return events
@@ -99,7 +121,7 @@ class MotionDetector {
     this.levels.push(power)
     const sorted=this.levels.slice().sort((a,b)=>a-b)
     const typical=sorted[Math.floor(.8*sorted.length)]
-    const limit=Math.min(2.65,Math.max(this.stopLevel,typical*.29))
+    const limit=Math.min(this.startLevel-.01,2.65,Math.max(this.stopLevel,typical*.29))
     if (power<limit) {
       this.quiet ??= t
       this.burst=null
@@ -129,4 +151,4 @@ class MotionDetector {
     }
   }
 }
-if(typeof module!=='undefined') module.exports={MotionDetector}
+if(typeof module!=='undefined') module.exports={MotionDetector,motionSettings}
